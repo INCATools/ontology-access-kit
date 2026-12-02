@@ -5,9 +5,11 @@ import unittest
 from unittest.mock import patch
 
 import requests
+from pystow.utils import DownloadError
 from kgcl_schema.datamodel import kgcl
 from linkml_runtime.dumpers import yaml_dumper
 from linkml_runtime.loaders import yaml_loader
+from pystow.utils import DownloadError
 from semsql.sqla.semsql import Statements
 from sqlalchemy import delete
 
@@ -112,6 +114,18 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
         download_kwargs = mock_ensure.call_args.kwargs["download_kwargs"]
         self.assertEqual(download_kwargs["backend"], "requests")
         self.assertIn("User-Agent", download_kwargs["headers"])
+
+    def test_obo_selector_unknown_prefix(self) -> None:
+        response = requests.Response()
+        response.status_code = 404
+        error = requests.HTTPError(response=response)
+        downloaded = DownloadError("requests", "https://example.org/example.db.gz", DB, error)
+        downloaded.__cause__ = error
+        with (
+            patch.object(FILE_CACHE, "ensure_gunzip", side_effect=downloaded),
+            self.assertRaisesRegex(FileNotFoundError, "No prebuilt SQLite database.*unknown-prefix"),
+        ):
+            get_adapter("sqlite:obo:unknown-prefix")
 
     @unittest.skipUnless(
         os.environ.get("OAKLIB_RUN_NETWORK_TESTS"),
