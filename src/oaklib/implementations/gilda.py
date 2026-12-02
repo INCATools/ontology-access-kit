@@ -83,7 +83,12 @@ class GildaImplementation(TextAnnotatorInterface):
     def _gilda_annotate(self, text: str) -> Iterator[TextAnnotation]:
         from gilda.ner import annotate
 
-        for match_text, match, start, end in annotate(text, grounder=self.grounder):
+        for annotation in annotate(text, grounder=self.grounder):
+            if isinstance(annotation, tuple):
+                match_text, match, start, end = annotation
+            else:
+                match_text, start, end = annotation.text, annotation.start, annotation.end
+                match = annotation.matches[0]
             yield TextAnnotation(
                 subject_start=start,
                 subject_end=end,

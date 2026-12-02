@@ -96,7 +96,7 @@ llm = [
 ]
 gilda = [
     "scipy", 
-    "gilda>=1.0.0,<1.5.0", #TODO: Needs to be downgraded because `from gilda.ner import annotate` returns an object instead of tuples.  
+    "gilda>=1.0.0",
     "scikit-learn>1.4.2",
     "nltk",
 ]
