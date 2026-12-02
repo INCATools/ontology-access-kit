@@ -4,6 +4,8 @@ import unittest
 from unittest import mock
 
 from linkml_runtime.dumpers import yaml_dumper
+from requests.exceptions import ReadTimeout
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
 
 from oaklib.implementations.ontoportal.bioportal_implementation import (
     BioPortalImplementation,
@@ -51,6 +53,12 @@ class TestBioportal(unittest.TestCase):
         assert "CEPH:0000259" in results
 
     @integration_test
+    @retry(
+        retry=retry_if_exception_type(ReadTimeout),
+        stop=stop_after_attempt(2),
+        wait=wait_fixed(60),
+        reraise=True,
+    )
     def test_search_pagination(self):
         # bioportal defaults to pagesize=50 so this should require 3 pages of results
         results = list(itertools.islice(self.impl.basic_search("brain"), 150))
