@@ -1440,7 +1440,7 @@ class BasicOntologyInterface(OntologyInterface, ABC):
         """
         All aliases/synonyms for a given CURIE
 
-        This lumps together all synonym categories (scopes)
+        This lumps together all synonym categories (scopes) and sorts the unique aliases.
 
         :param curie:
         :return:
@@ -1448,7 +1448,7 @@ class BasicOntologyInterface(OntologyInterface, ABC):
         aliases = set()
         for v in self.entity_alias_map(curie).values():
             aliases.update(set(v))
-        return list(aliases)
+        return sorted(aliases)
 
     @deprecated("Use entity_aliases(curie)")
     def aliases_by_curie(self, curie: CURIE) -> List[str]:

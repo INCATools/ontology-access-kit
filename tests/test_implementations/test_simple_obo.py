@@ -213,18 +213,18 @@ class TestSimpleOboImplementation(unittest.TestCase):
     def test_synonyms_extra(self):
         syns = self.oi.entity_aliases("GO:0005575")
         # logging.info(syns)
-        self.assertCountEqual(
+        self.assertEqual(
             syns,
             [
-                "cellular_component",
-                "cellular component",
                 "cell or subcellular entity",
+                "cellular component",
+                "cellular_component",
                 "subcellular entity",
             ],
         )
         syns = self.oi.entity_aliases(NUCLEUS)
         logging.info(syns)
-        self.assertCountEqual(syns, ["nucleus", "cell nucleus", "horsetail nucleus"])
+        self.assertEqual(syns, ["cell nucleus", "horsetail nucleus", "nucleus"])
         syn_pairs = list(self.oi.entity_alias_map(NUCLEUS).items())
         self.assertCountEqual(
             syn_pairs,
