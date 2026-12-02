@@ -19,6 +19,7 @@ from typing import (
     Type,
     Union,
 )
+from urllib.error import HTTPError as UrlHTTPError
 
 import rdflib
 import semsql.builder.builder as semsql_builder
@@ -355,13 +356,17 @@ class SqlImplementation(
                     db_path = FILE_CACHE.ensure_gunzip(
                         url=url, autoclean=False, download_kwargs=SEMSQL_SQLITE_DOWNLOAD_KWARGS
                     )
-                except DownloadError as error:
-                    cause = error.__cause__
-                    if (
-                        isinstance(cause, HTTPError)
-                        and cause.response is not None
-                        and cause.response.status_code == 404
-                    ):
+                except (DownloadError, HTTPError, UrlHTTPError) as error:
+                    cause = error
+                    if isinstance(error, DownloadError):
+                        cause = error.__cause__ or getattr(error, "exc", None)
+                    if isinstance(cause, HTTPError) and cause.response is not None:
+                        status = cause.response.status_code
+                    elif isinstance(cause, UrlHTTPError):
+                        status = cause.code
+                    else:
+                        status = None
+                    if status == 404:
                         raise FileNotFoundError(
                             f"No prebuilt SQLite database for ontology prefix {prefix!r}. "
                             "Check the prefix or provide a local SQLite database."

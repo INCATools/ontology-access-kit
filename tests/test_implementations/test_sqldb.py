@@ -1,11 +1,15 @@
+import gzip
 import logging
 import os
 import shutil
 import unittest
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import pystow
 import requests
-from pystow.utils import DownloadError
 from kgcl_schema.datamodel import kgcl
 from linkml_runtime.dumpers import yaml_dumper
 from linkml_runtime.loaders import yaml_loader
@@ -35,6 +39,7 @@ from oaklib.datamodels.vocabulary import (
 from oaklib.implementations.sqldb.sql_implementation import SqlImplementation
 from oaklib.io.streaming_csv_writer import StreamingCsvWriter
 from oaklib.resource import OntologyResource
+from oaklib.utilities.caching import FileCache
 from oaklib.utilities.kgcl_utilities import generate_change_id
 from oaklib.utilities.lexical.lexical_indexer import add_labels_from_uris
 from oaklib.utilities.obograph_utils import graph_as_dict
@@ -116,16 +121,45 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
         self.assertIn("User-Agent", download_kwargs["headers"])
 
     def test_obo_selector_unknown_prefix(self) -> None:
-        response = requests.Response()
-        response.status_code = 404
-        error = requests.HTTPError(response=response)
-        downloaded = DownloadError("requests", "https://example.org/example.db.gz", DB, error)
-        downloaded.__cause__ = error
-        with (
-            patch.object(FILE_CACHE, "ensure_gunzip", side_effect=downloaded),
-            self.assertRaisesRegex(FileNotFoundError, "No prebuilt SQLite database.*unknown-prefix"),
-        ):
-            get_adapter("sqlite:obo:unknown-prefix")
+        class ResponseBody(BytesIO):
+            def read(self, size=-1, **kwargs):
+                return super().read(size)
+
+        def send(_adapter, request, **kwargs):
+            response = requests.Response()
+            response.url = request.url
+            response.request = request
+            if request.url.endswith("/unknown-prefix.db.gz"):
+                response.status_code = 404
+                response.raw = ResponseBody(b"missing object")
+            elif request.url.endswith("/unavailable.db.gz"):
+                response.status_code = 503
+                response.raw = ResponseBody(b"temporarily unavailable")
+            else:
+                self.assertTrue(request.url.endswith("/go-nucleus.db.gz"))
+                response.status_code = 200
+                response.raw = ResponseBody(gzip.compress(DB.read_bytes()))
+            return response
+
+        with TemporaryDirectory() as temp_dir:
+            cache = FileCache(pystow.Module(temp_dir))
+            with (
+                patch("oaklib.implementations.sqldb.sql_implementation.FILE_CACHE", cache),
+                patch.object(requests.adapters.HTTPAdapter, "send", autospec=True, side_effect=send)
+                as mock_send,
+            ):
+                with self.assertRaisesRegex(
+                    FileNotFoundError, "No prebuilt SQLite database.*unknown-prefix"
+                ):
+                    get_adapter("sqlite:obo:unknown-prefix")
+                with self.assertRaises((DownloadError, requests.HTTPError)):
+                    get_adapter("sqlite:obo:unavailable")
+                self.assertEqual(list(Path(temp_dir).iterdir()), [])
+
+                self.assertIsInstance(get_adapter("sqlite:obo:go-nucleus"), BasicOntologyInterface)
+                self.assertIsInstance(get_adapter("sqlite:obo:go-nucleus"), BasicOntologyInterface)
+                self.assertEqual(mock_send.call_count, 3)
+                self.assertEqual((Path(temp_dir) / "go-nucleus.db").read_bytes(), DB.read_bytes())
 
     @unittest.skipUnless(
         os.environ.get("OAKLIB_RUN_NETWORK_TESTS"),
