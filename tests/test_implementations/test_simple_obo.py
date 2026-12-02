@@ -1,6 +1,7 @@
 import logging
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from kgcl_schema.datamodel import kgcl
 
@@ -234,6 +235,14 @@ class TestSimpleOboImplementation(unittest.TestCase):
                 ("rdfs:label", ["nucleus"]),
             ],
         )
+
+    def test_sorted_aliases_keep_missing_label(self):
+        with patch.object(
+            self.oi,
+            "entity_alias_map",
+            return_value={"label": [None], "synonym": ["b", "a", "b"]},
+        ):
+            self.assertEqual(self.oi.entity_aliases(NUCLEUS), ["a", "b", None])
 
     def test_sssom_mappings(self):
         self.compliance_tester.test_sssom_mappings(self.oi)

@@ -1448,7 +1448,8 @@ class BasicOntologyInterface(OntologyInterface, ABC):
         aliases = set()
         for v in self.entity_alias_map(curie).values():
             aliases.update(set(v))
-        return sorted(aliases)
+        # Some adapters include a missing label as None.
+        return sorted(aliases, key=lambda alias: (alias is None, alias))
 
     @deprecated("Use entity_aliases(curie)")
     def aliases_by_curie(self, curie: CURIE) -> List[str]:
