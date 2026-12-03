@@ -2,6 +2,7 @@ import logging
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from kgcl_schema.datamodel import kgcl
 from pyhornedowl.model import EquivalentClasses, SubClassOf
@@ -267,6 +268,34 @@ class TestFunOwlImplementation(unittest.TestCase):
                 )
             ),
         )
+
+    def test_cold_exact_search_avoids_repeated_axiom_scans(self):
+        with patch.object(self.oi, "ontology_document", Mock(wraps=self.oi.ontology_document)) as owl:
+            with patch.object(self.oi, "entity_metadata_map", side_effect=AssertionError):
+                self.assertIn(NUCLEUS, list(self.oi.basic_search("nucleus")))
+                self.assertIn(NUCLEUS, list(self.oi.basic_search("cell nucleus")))
+            self.assertEqual(1, owl.get_axioms.call_count)
+
+    def test_identifier_search_accepts_unmapped_iri_and_skips_obsolete(self):
+        live = "http://example.invalid/unmapped/Living"
+        obsolete = "http://example.invalid/unmapped/Obsolete"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "iri.ofn"
+            path.write_text(
+                "Ontology("
+                f" Declaration(Class(<{live}>))"
+                f" Declaration(Class(<{obsolete}>))"
+                f' AnnotationAssertion(<http://www.w3.org/2002/07/owl#deprecated> <{obsolete}> "true")'
+                ")"
+            )
+            oi = FunOwlImplementation(OntologyResource(str(path)))
+            config = SearchConfiguration(properties=[SearchProperty.IDENTIFIER])
+            with patch.object(oi, "ontology_document", Mock(wraps=oi.ontology_document)) as owl:
+                self.assertEqual([live], list(oi.basic_search(live, config)))
+                self.assertEqual([], list(oi.basic_search(obsolete, config)))
+                self.assertEqual(0, owl.get_axioms.call_count)
+                config.include_obsoletes_in_results = True
+                self.assertEqual([obsolete], list(oi.basic_search(obsolete, config)))
 
     def test_stub_nodes_for_unresolved_external_references(self):
         with tempfile.TemporaryDirectory() as tmpdir:
