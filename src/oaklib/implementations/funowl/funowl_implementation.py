@@ -307,6 +307,11 @@ class FunOwlImplementation(
             except Exception:
                 logger.debug("Could not sync prefix mapping for %s", prefix, exc_info=True)
 
+    def curie_to_uri(self, curie: CURIE, strict: bool = False) -> Optional[str]:
+        if curie.startswith(("http://", "https://", "urn:")):
+            return curie
+        return super().curie_to_uri(curie, strict=strict)
+
     def entity_iri_to_curie(self, entity: IRI) -> CURIE:
         return cast(CURIE, self.uri_to_curie(str(entity), use_uri_fallback=True))
 
@@ -376,6 +381,14 @@ class FunOwlImplementation(
 
     def label(self, curie: CURIE, lang: Optional[LANGUAGE_TAG] = None) -> Optional[str]:
         return self._single_valued_assignment(curie, LABEL_PREDICATE)
+
+    def set_label(self, curie: CURIE, label: str, lang: Optional[LANGUAGE_TAG] = None) -> bool:
+        if lang:
+            raise NotImplementedError("Language selection is not supported")
+        if self.label(curie) == label:
+            return False
+        self._set_annotation_predicate_value(curie, LABEL_PREDICATE, label)
+        return True
 
     def _owl_type_map(self) -> Dict[CURIE, Set[CURIE]]:
         if self._owl_type_map_cache is None:
