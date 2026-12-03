@@ -19,6 +19,7 @@ from linkml_runtime.loaders import json_loader, yaml_loader
 from sssom.parsers import parse_sssom_table, to_mapping_set_document
 
 from oaklib import get_adapter
+from oaklib import BasicOntologyInterface
 from oaklib.cli import clear_cli_settings, main
 from oaklib.datamodels import fhir, obograph, taxon_constraints
 from oaklib.datamodels.vocabulary import (
@@ -266,6 +267,20 @@ class TestCommandLineInterface(unittest.TestCase):
             self.assertEqual(0, results.exit_code)
             self.assertIn("nl*", results.stdout)
             self.assertIn("fr", results.stdout)
+
+    def test_ontology_metadata_tabular_delimiters(self):
+        for output_type, delimiter in (("csv-comma", ","), ("tsv", "\t"), ("csv", "\t")):
+            with self.subTest(output_type=output_type):
+                adapter = MagicMock(spec=BasicOntologyInterface)
+                adapter.ontology_metadata_map.return_value = {"id": "TEST", "label": "Example"}
+                with patch("oaklib.cli.get_adapter", return_value=adapter):
+                    result = self.runner.invoke(
+                        main, ["-i", "test", "ontology-metadata", "--no-all", "TEST", "-O", output_type]
+                    )
+                self.assertEqual(0, result.exit_code, repr(result.exception))
+                self.assertEqual(
+                    [f"id{delimiter}label", f"TEST{delimiter}Example"], result.output.splitlines()
+                )
 
     def test_info(self):
         for input_arg in [TEST_ONT, f"sqlite:{TEST_DB}", TEST_OWL_RDF]:

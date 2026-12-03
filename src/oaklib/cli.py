@@ -377,14 +377,14 @@ output_option = click.option(
 output_type_option = click.option(
     "-O",
     "--output-type",
-    help="Output type. For tabular output, tsv (also csv for compatibility) uses tabs; "
+    help="Output type. Where supported, tsv (also csv for compatibility) uses tabs; "
     "csv-comma uses commas.",
 )
 ontological_output_type_option = click.option(
     "-O",
     "--output-type",
     type=click.Choice(ONT_FORMATS),
-    help="Output type. For tabular output, tsv (also csv for compatibility) uses tabs; "
+    help="Output type. Where supported, tsv (also csv for compatibility) uses tabs; "
     "csv-comma uses commas.",
 )
 predicates_option = click.option(
@@ -1155,7 +1155,7 @@ def ontology_metadata(ontologies, output_type: str, output: str, all: bool):
 
     Example:
 
-        runoak -i bioportal: ontology-metadata --all -O csv
+        runoak -i bioportal: ontology-metadata --all -O tsv
 
     .. warning::
 
@@ -1169,8 +1169,9 @@ def ontology_metadata(ontologies, output_type: str, output: str, all: bool):
     impl = settings.impl
     if output_type is None or output_type == "yaml":
         writer = StreamingYamlWriter(output)
-    elif output_type == "csv":
-        writer = StreamingCsvWriter(output)
+    elif output_type in (CSV_FORMAT, CSV_COMMA_FORMAT, TSV_FORMAT):
+        writer = _get_writer(output_type, impl)
+        writer.output = output
     elif output_type == "md":
         writer = OboFoundryMarkdownWriter(output)
     else:
