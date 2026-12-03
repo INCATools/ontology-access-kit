@@ -203,6 +203,7 @@ MD_FORMAT = "md"
 HTML_FORMAT = "html"
 OBOJSON_FORMAT = "obojson"
 CSV_FORMAT = "csv"
+CSV_COMMA_FORMAT = "csv-comma"
 TSV_FORMAT = "tsv"
 JSON_FORMAT = "json"
 JSONL_FORMAT = "jsonl"
@@ -224,6 +225,7 @@ ONT_FORMATS = [
     YAML_FORMAT,
     FHIR_JSON_FORMAT,
     CSV_FORMAT,
+    CSV_COMMA_FORMAT,
     TSV_FORMAT,
     NL_FORMAT,
 ]
@@ -236,6 +238,7 @@ WRITERS = {
     HTML_FORMAT: HTMLWriter,
     OBOJSON_FORMAT: StreamingOboJsonWriter,
     CSV_FORMAT: StreamingCsvWriter,
+    CSV_COMMA_FORMAT: StreamingCsvWriter,
     TSV_FORMAT: StreamingCsvWriter,
     JSON_FORMAT: StreamingJsonWriter,
     JSONL_FORMAT: StreamingJsonLinesWriter,
@@ -374,13 +377,15 @@ output_option = click.option(
 output_type_option = click.option(
     "-O",
     "--output-type",
-    help="Desired output type",
+    help="Output type. For tabular output, tsv (also csv for compatibility) uses tabs; "
+    "csv-comma uses commas.",
 )
 ontological_output_type_option = click.option(
     "-O",
     "--output-type",
     type=click.Choice(ONT_FORMATS),
-    help="Desired output type",
+    help="Output type. For tabular output, tsv (also csv for compatibility) uses tabs; "
+    "csv-comma uses commas.",
 )
 predicates_option = click.option(
     "-p",
@@ -477,6 +482,8 @@ def _get_writer(
         else:
             raise ValueError(f"Unrecognized output type: {output_type}")
     w = typ(ontology_interface=impl)
+    if output_type == CSV_COMMA_FORMAT:
+        w.delimiter = ","
     if w.uses_schemaview and datamodel is not None:
         w.schemaview = package_schemaview(datamodel.__name__)
     w.settings = settings
@@ -3071,9 +3078,10 @@ def info(terms, output: TextIO, display: str, output_type: str):
 
         runoak -i cl.owl info CL:4023094 -O obo
 
-    As CSV:
+    As comma-separated CSV or tab-separated TSV:
 
-        runoak -i cl.obo info CL:4023094 -O csv
+        runoak -i cl.obo info CL:4023094 -O csv-comma
+        runoak -i cl.obo info CL:4023094 -O tsv
 
     The info output format can be parameterized with --display (-D)
 
