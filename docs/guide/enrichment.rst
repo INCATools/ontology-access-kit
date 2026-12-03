@@ -82,17 +82,21 @@ Here's a practical example using the Human Phenotype Ontology (HPO) and gene-phe
         -O csv --autolabel -o results.tsv
 
 For an OMIM disease study set, use the disease-to-phenotype HPO annotations
-(``phenotype.hpoa``, read with ``-G hpoa``). The ``-U`` file should
-contain one OMIM CURIE per line. If you generated a two-column file with
-``normalize``, keep the identifier column and discard the header before
-running enrichment.
+(``phenotype.hpoa``, read with ``-G hpoa``). If the study set starts as
+a list of MONDO identifiers in ``mondo-diseases.txt``, use uppercase
+``-M`` (``--maps-to-source``) to normalize the IDs to OMIM:
 
 .. code-block:: bash
 
-    awk -F '\t' '$1 ~ /^OMIM:/ { print $1 }' normalized-diseases.tsv > omim.txt
-    runoak -i sqlite:obo:hp -G hpoa -g phenotype.hpoa enrichment -p i -U omim.txt
+    runoak -i sqlite:obo:mondo normalize -M OMIM -O tsv -o normalized-diseases.tsv \
+        .idfile mondo-diseases.txt
+    runoak -i sqlite:obo:hp -G hpoa -g phenotype.hpoa enrichment -p i -U normalized-diseases.tsv
 
-The study identifiers must also occur as disease IDs in the association file.
+The ``-U`` reader skips an initial ``id`` header and uses the first
+white-space-delimited field on each remaining line. It accepts a file with
+one OMIM CURIE per line or the TSV from ``normalize``, including rows whose
+label is ``None``. The study identifiers must also occur as disease IDs in
+the association file.
 
 To apply redundancy filtering:
 
