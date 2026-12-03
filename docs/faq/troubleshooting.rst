@@ -31,16 +31,25 @@ recommend you use sqlite that is converted from the OWL, via :ref:`sql_adapter`.
 My cached SQLite ontology is out of date
 ----------------------------------------
 
-We use pystow to cache pre-made sqlite3 databases. Currently pystow does not have any
-cache management capabilities - this means it is up to you to purge old copies.
-
-For example, to purge a stale copy of the cl database:
+OAK caches downloaded SQLite ontologies using pystow. To list cached files
+and their modification dates, run:
 
 .. code-block:: bash
 
-    rm ~/.data/oaklib/cl.db*
+    runoak cache-ls
 
-Note it is necessary to delete both the ``.db`` file and the ``.db.gz`` file
+To refresh the Cell Ontology for a command, put the global ``--caching``
+option before the subcommand:
+
+.. code-block:: bash
+
+    runoak --caching refresh -i sqlite:obo:cl info CL:0000000
+
+To remove old SQLite cache files, run ``runoak cache-clear --days-old 30``.
+This removes files matching ``*.db*`` at the top level of the OAK cache
+that were last modified more than 30 days ago. It can remove files for
+multiple ontologies, including compressed database copies. The default
+cutoff is 100 days.
 
 I don't understand the interface/method I want to use
 ------------------------------------------------------
