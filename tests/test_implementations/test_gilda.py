@@ -1,6 +1,9 @@
 """Tests for the Gilda annotator."""
 
+import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from oaklib.datamodels.text_annotator import TextAnnotationConfiguration
 from oaklib.implementations import GildaImplementation
@@ -12,6 +15,30 @@ try:
     HAS_GILDA = True
 except ImportError:
     HAS_GILDA = False
+
+
+class TestGildaResultFormats(unittest.TestCase):
+    def test_gilda_annotate_supports_both_result_formats(self):
+        implementation = GildaImplementation.__new__(GildaImplementation)
+        implementation.grounder = None
+        text = "before cortex after"
+        best_match = SimpleNamespace(
+            term=SimpleNamespace(get_curie=lambda: "TEST:1", entry_name="Cortex")
+        )
+        weaker_match = SimpleNamespace(
+            term=SimpleNamespace(get_curie=lambda: "TEST:2", entry_name="Other")
+        )
+        for annotation in (
+            ("cortex", best_match, 7, 13),
+            SimpleNamespace(text="cortex", matches=[best_match, weaker_match], start=7, end=13),
+        ):
+            ner = SimpleNamespace(annotate=lambda text, grounder: [annotation])
+            with patch.dict(sys.modules, {"gilda.ner": ner}):
+                result, = implementation._gilda_annotate(text)
+            assert result.subject_label == "cortex"
+            assert (result.subject_start, result.subject_end) == (7, 13)
+            assert (result.object_id, result.object_label) == ("TEST:1", "Cortex")
+            assert not result.matches_whole_text
 
 
 @unittest.skipUnless(HAS_GILDA, "requires Gilda")

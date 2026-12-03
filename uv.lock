@@ -2923,7 +2923,7 @@ requires-dist = [
     { name = "click" },
     { name = "curies", specifier = ">=0.6.6" },
     { name = "defusedxml", specifier = ">=0.7.1" },
-    { name = "gilda", marker = "extra == 'gilda'", specifier = ">=1.0.0,<1.5.0" },
+    { name = "gilda", marker = "extra == 'gilda'", specifier = ">=1.0.0" },
     { name = "html2text", marker = "extra == 'llm'" },
     { name = "kgcl-rdflib", specifier = ">=0.5.0,<1" },
     { name = "kgcl-schema", specifier = ">=0.6.9,<1" },
