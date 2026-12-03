@@ -1161,11 +1161,13 @@ class FunOwlImplementation(
     # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
     def _set_annotation_predicate_value(self, subject: CURIE, property: CURIE, value: Any):
-        for axiom in list(self.annotation_assertion_axioms(subject, property)):
+        subject_iri = self.curie_to_entity_iri(subject)
+        subject_curie = self.entity_iri_to_curie(subject_iri)
+        for axiom in list(self.annotation_assertion_axioms(subject_curie, property)):
             self._ontology.remove_axiom(axiom)
         self._ontology.add_axiom(
             AnnotationAssertion(
-                self.curie_to_entity_iri(subject),
+                subject_iri,
                 Annotation(
                     self.curie_to_annotation_property(property),
                     self._coerce_annotation_value(value),

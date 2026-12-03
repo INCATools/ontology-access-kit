@@ -1482,6 +1482,29 @@ class TestCommandLineInterface(unittest.TestCase):
             self.assertIn("semapv:RegularExpressionReplacement", contents)
         self.assertEqual("", err)
 
+    def test_lexmatch_funowl_add_labels(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ontology = Path(tmpdir) / "matcher.ofn"
+            ontology.write_text(
+                'Prefix(EX:=<http://example.invalid/EX_>)\n'
+                'Prefix(rdfs:=<http://www.w3.org/2000/01/rdf-schema#>)\n'
+                'Ontology(\n'
+                'Declaration(Class(EX:Needs_label))\n'
+                'Declaration(Class(EX:Matched))\n'
+                'AnnotationAssertion(rdfs:label EX:Matched "Needs label")\n'
+                ')',
+                encoding="utf-8",
+            )
+            mappings = Path(tmpdir) / "mappings.sssom.tsv"
+            result = self.runner.invoke(
+                main,
+                ["-i", str(ontology), "lexmatch", "--add-labels",
+                 "--no-ensure-strict-prefixes", "-o", str(mappings)],
+            )
+            self.assertEqual(0, result.exit_code, (result.output, result.exception))
+            self.assertIn("EX:Needs_label", mappings.read_text(encoding="utf-8"))
+            self.assertIn("EX:Matched", mappings.read_text(encoding="utf-8"))
+
     def test_lexmatch_sqlite(self):
         outfile = f"{OUTPUT_DIR}/matcher-test-cli.db.sssom.tsv"
         result = self.runner.invoke(

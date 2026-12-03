@@ -7,12 +7,13 @@ from kgcl_schema.datamodel import kgcl
 from pyhornedowl.model import EquivalentClasses, SubClassOf
 
 from oaklib.datamodels.search import SearchConfiguration, SearchProperty, SearchTermSyntax
-from oaklib.datamodels.vocabulary import IS_A, PART_OF
+from oaklib.datamodels.vocabulary import IS_A, LABEL_PREDICATE, PART_OF
 from oaklib.implementations.funowl.funowl_implementation import FunOwlImplementation
 from oaklib.interfaces.obograph_interface import GraphTraversalMethod, OboGraphInterface
 from oaklib.interfaces.owl_interface import AxiomFilter
 from oaklib.resource import OntologyResource
 from oaklib.utilities.kgcl_utilities import generate_change_id
+from oaklib.utilities.lexical.lexical_indexer import add_labels_from_uris
 from tests import BIOLOGICAL_PROCESS, CHEBI_NUCLEUS, HUMAN, INPUT_DIR, NUCLEUS, VACUOLE
 from tests.test_implementations import ComplianceTester
 
@@ -218,6 +219,25 @@ class TestFunOwlImplementation(unittest.TestCase):
                 "EX:0006",
                 set(oi.descendants("EX:0001", predicates=[IS_A], reflexive=False)),
             )
+
+    def test_set_label_replaces_existing_annotation_using_full_iri(self):
+        iri = self.oi.curie_to_uri(NUCLEUS)
+        self.assertTrue(self.oi.set_label(iri, NEW_NAME))
+        self.assertEqual(NEW_NAME, self.oi.label(NUCLEUS))
+        self.assertEqual(
+            [NEW_NAME], self.oi._ontology.get_annotations(iri, self.oi.curie_to_uri(LABEL_PREDICATE))
+        )
+        self.assertFalse(self.oi.set_label(iri, NEW_NAME))
+        with self.assertRaises(NotImplementedError):
+            self.oi.set_label(iri, "nouveau nom", lang="fr")
+
+    def test_add_labels_from_unmapped_full_iris(self):
+        unlabeled = "https://example.invalid/unmapped/Needs_label"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            oi = self._implementation_from_text(tmpdir, f"Ontology(Declaration(Class(<{unlabeled}>)))")
+            self.assertIsNone(oi.label(unlabeled))
+            add_labels_from_uris(oi)
+            self.assertEqual("Needs label", oi.label(unlabeled))
 
     def test_basic_search(self):
         self.assertIn(NUCLEUS, list(self.oi.basic_search("nucleus")))
