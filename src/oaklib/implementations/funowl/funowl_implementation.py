@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Set, Tuple, Union, cast
+from typing import Any, Dict, FrozenSet, Iterable, Iterator, List, Mapping, Optional, Set, Tuple, Union, cast
 
 import pyhornedowl
 import rdflib
@@ -186,6 +186,10 @@ class FunOwlImplementation(
         default=None, init=False, repr=False
     )
 
+    _exact_search_cache: Optional[
+        Tuple[Tuple[FrozenSet[str], bool, bool], Dict[str, List[CURIE]]]
+    ] = field(default=None, init=False, repr=False)
+
     def __post_init__(self):
         resource = self.resource
         local_path = None if resource is None else resource.local_path
@@ -296,6 +300,7 @@ class FunOwlImplementation(
         self._entailed_incoming_adjacency_cache = None
         self._metadata_map_cache.clear()
         self._owl_type_map_cache = None
+        self._exact_search_cache = None
 
     def _sync_prefix_mapping(self, curie: CURIE) -> None:
         if ":" not in curie:
@@ -506,6 +511,17 @@ class FunOwlImplementation(
                 seen.add(key)
                 yield _mapping(entity, predicate_id, object_id)
 
+    def _searchable_values(self, curie: CURIE, properties: Set[str]) -> Iterator[str]:
+        search_all = "ANYTHING" in properties
+        if (search_all or "LABEL" in properties) and (label := self.label(curie)):
+            yield label
+        if search_all or "IDENTIFIER" in properties:
+            yield curie
+        if search_all or "ALIAS" in properties:
+            yield from self.entity_aliases(curie)
+        if search_all or "MAPPED_IDENTIFIER" in properties:
+            yield from self.entity_metadata_map(curie).get(HAS_DBXREF, [])
+
     def basic_search(
         self, search_term: str, config: Optional[SearchConfiguration] = None
     ) -> Iterable[CURIE]:
@@ -531,37 +547,39 @@ class FunOwlImplementation(
         elif config.is_partial:
             matches = lambda value: normalized_search_term in _normalize(value)
         else:
-            matches = lambda value: _normalize(value) == normalized_search_term
+            if property_names == {"IDENTIFIER"} and not config.force_case_insensitive:
+                uri = self.curie_to_uri(search_term)
+                if uri and any(
+                    isinstance(ax.component, DECLARATION_TYPES)
+                    and self._named_curie(ax.component.first) == search_term
+                    for ax in self._ontology.get_axioms_for_iri(uri)
+                ) and (
+                    config.include_obsoletes_in_results
+                    or not self._is_truthy(
+                        self.entity_metadata_map(search_term).get(DEPRECATED_PREDICATE, [])
+                    )
+                ):
+                    yield search_term
+                return
 
-        search_all = "ANYTHING" in property_names
-        seen = set()
+            key = (
+                frozenset(property_names),
+                bool(config.force_case_insensitive),
+                bool(config.include_obsoletes_in_results),
+            )
+            if self._exact_search_cache is None or self._exact_search_cache[0] != key:
+                by_value = defaultdict(list)
+                for curie in self.entities(filter_obsoletes=not config.include_obsoletes_in_results):
+                    values = {_normalize(v) for v in self._searchable_values(curie, property_names)}
+                    for value in values:
+                        by_value[value].append(curie)
+                self._exact_search_cache = (key, by_value)
+            yield from self._exact_search_cache[1].get(normalized_search_term, [])
+            return
+
         for curie in self.entities(filter_obsoletes=not config.include_obsoletes_in_results):
-            if (
-                (search_all or "LABEL" in property_names)
-                and (label := self.label(curie))
-                and matches(label)
-            ):
-                if curie not in seen:
-                    seen.add(curie)
-                    yield curie
-                continue
-            if (search_all or "IDENTIFIER" in property_names) and matches(curie):
-                if curie not in seen:
-                    seen.add(curie)
-                    yield curie
-                continue
-            if search_all or "ALIAS" in property_names:
-                if any(matches(alias) for alias in self.entity_aliases(curie)):
-                    if curie not in seen:
-                        seen.add(curie)
-                        yield curie
-                    continue
-            if search_all or "MAPPED_IDENTIFIER" in property_names:
-                metadata = self.entity_metadata_map(curie)
-                if any(matches(xref) for xref in metadata.get(HAS_DBXREF, [])):
-                    if curie not in seen:
-                        seen.add(curie)
-                        yield curie
+            if any(matches(v) for v in self._searchable_values(curie, property_names)):
+                yield curie
 
     def node(
         self, curie: CURIE, strict=False, include_metadata=False, expand_curies=False
