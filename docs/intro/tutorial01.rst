@@ -305,7 +305,7 @@ This will feed the search results into the tree command:
 Note that the direct matches are highlighted with ``**...**``
 
 Chaining Commands
--------------
+-----------------
 
 The output of one command can be passed in as input to another. Just specify ``-`` as one of the :term:`arguments`:
 
@@ -313,7 +313,28 @@ The output of one command can be passed in as input to another. Just specify ``-
 
     runoak -i sqlite:obo:fbbt search "t/^wing vein L.*$" | runoak -i sqlite:obo:fbbt tree -p i -
 
-This will give the same results as the above
+The shell's pipe (``|``) connects the output of ``search`` to the input of
+``tree``. The final ``-`` tells ``tree`` to read the search results from
+standard input.
+
+To save the search results to a file in the current directory, redirect
+standard output with ``>``:
+
+.. code-block:: bash
+
+    runoak -i sqlite:obo:fbbt search "t/^wing vein L.*$" > wing-veins.txt
+
+Subcommands such as ``search`` and ``tree`` also accept ``-o``
+(``--output``) to write directly to a file. For commands that can produce
+different formats, use ``-O`` (``--output-type``). For example, to save
+the search results as JSON:
+
+.. code-block:: bash
+
+    runoak -i sqlite:obo:fbbt search -O json -o wing-veins.json "t/^wing vein L.*$"
+
+Run ``runoak search --help`` or ``runoak tree --help`` to see the options
+for each command.
 
 Visualization
 -------------
