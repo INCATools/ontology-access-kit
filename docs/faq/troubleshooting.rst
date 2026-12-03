@@ -49,7 +49,7 @@ To remove old SQLite cache files, run ``runoak cache-clear --days-old 30``.
 This removes files matching ``*.db*`` at the top level of the OAK cache
 that were last modified more than 30 days ago. It can remove files for
 multiple ontologies, including compressed database copies. The default
-cutoff is 100 days.
+cutoff is 100 days. See :ref:`cache_control` for additional cache policies.
 
 I don't understand the interface/method I want to use
 ------------------------------------------------------
