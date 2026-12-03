@@ -3370,6 +3370,11 @@ def definitions(
     help="Include instance relationships (class and object property assertions)",
 )
 @click.option(
+    "--include-has-value/--no-include-has-value",
+    default=None,
+    help="Control projection of subclass has-value axioms independently (SQLite only)",
+)
+@click.option(
     "--include-metadata/--no-include-metadata",
     default=False,
     show_default=True,
@@ -3389,6 +3394,7 @@ def relationships(
     include_abox: bool,
     non_redundant_entailed: bool,
     include_metadata: bool,
+    include_has_value: Optional[bool] = None,
 ):
     """
     Show all relationships for a term or terms
@@ -3439,7 +3445,14 @@ def relationships(
     writer.autolabel = autolabel
     writer.output = output
     actual_predicates = process_predicates_arg(predicates, impl=impl)
-    if not (include_tbox or include_abox):
+    projection_options = {}
+    if include_has_value is not None:
+        if not isinstance(impl, SqlImplementation):
+            raise click.UsageError("Has-value projection controls require the SQLite adapter.")
+        if non_redundant_entailed:
+            raise click.UsageError("Has-value projection controls require the normal relationship query.")
+        projection_options["include_has_value"] = include_has_value
+    if not (include_tbox or include_abox or include_has_value):
         raise ValueError("Cannot exclude both tbox AND abox")
     if not isinstance(impl, BasicOntologyInterface):
         raise NotImplementedError(f"Cannot execute this using {impl} of type {type(impl)}")
@@ -3450,6 +3463,7 @@ def relationships(
         include_abox=include_abox,
         include_tbox=include_tbox,
         include_entailed=include_entailed,
+        **projection_options,
     )
     down_it = impl.relationships(
         objects=curies,
@@ -3457,6 +3471,7 @@ def relationships(
         include_abox=include_abox,
         include_tbox=include_tbox,
         include_entailed=include_entailed,
+        **projection_options,
     )
     if non_redundant_entailed:
         if not isinstance(impl, OboGraphInterface):
