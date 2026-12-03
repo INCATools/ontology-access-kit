@@ -1,4 +1,5 @@
 import collections
+import collections.abc
 import itertools
 import logging
 from abc import ABC
@@ -274,7 +275,7 @@ class OntoPortalImplementationBase(
         self, curies: Optional[Union[CURIE, Iterable[CURIE]]] = None, source: Optional[str] = None
     ) -> Iterable[Mapping]:
         if not isinstance(curies, str):
-            if isinstance(curies, collections.Iterable):
+            if isinstance(curies, collections.abc.Iterable):
                 curies = list(curies)
             if not isinstance(curies, list):
                 raise ValueError(f"Invalid curies: {curies}")
