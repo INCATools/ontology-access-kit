@@ -477,6 +477,19 @@ The following table outlines some common patterns and whether these are projecte
     I type R value A, I R A, Yes, No
     I Facts: R J, I R J, Yes, No
 
+The table compares what each projection can represent. For example, the SQL
+adapter includes ``A SubClassOf R value B`` in its direct projection, while
+Relation Graph does not include that axiom pattern in its inference
+projection. Turning on entailed relationships therefore does not make the two
+sets of edges equivalent.
+
+With the SQL adapter, ``runoak relationships`` includes class and instance
+relationships by default. Use ``--no-include-abox`` to exclude instance
+relationships or ``--no-include-tbox`` to exclude class relationships.
+Use ``--include-entailed`` to include indirect relationships that are
+available in the database. These options filter or extend the relationships
+returned by the adapter; they do not change how the database was built.
+
 See `OWLStar <https://github.com/linkml/owlstar>`_ for progress towards a standardization of OWL
 graph projections for property graphs - this also includes proposals for labeling edges with axiom
 types as well as additional semantic information (e.g. cardinality) and annotations.
