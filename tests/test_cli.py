@@ -1079,6 +1079,55 @@ class TestCommandLineInterface(unittest.TestCase):
                     self.assertEqual(NUCLEUS, only_in.subject)
                     self.assertEqual(EUKARYOTA, only_in.taxon.id)
 
+    def test_relationships_distinguishes_empty_query_from_no_filter(self):
+        args = ["-i", f"sqlite:{TEST_DB}", "relationships"]
+        unfiltered = self.runner.invoke(main, args)
+        self.assertEqual(0, unfiltered.exit_code, unfiltered.output)
+        self.assertIn(NUCLEUS, unfiltered.stdout)
+
+        empty = self.runner.invoke(main, [*args, "l=missing-label-for-test"])
+        self.assertEqual(0, empty.exit_code, empty.output)
+        self.assertEqual("", empty.stdout)
+
+    def test_empty_term_queries_in_other_commands(self):
+        assoc_input = ["-g", str(INPUT_DIR / "test.hpoa.tsv"), "-G", "hpoa"]
+        db_arg = ["-i", f"sqlite:{TEST_DB}"]
+        missing = "l=missing-label-for-test"
+        cases = (
+            ([*db_arg, "relationships", "-O", "json"], "[]\n"),
+            ([*db_arg, "disjoints"], ""),
+            ([*db_arg, "generate-disjoints"], ""),
+            ([*db_arg, "usages"], ""),
+            ([*db_arg, *assoc_input, "associations"], ""),
+            ([*db_arg, *assoc_input, "associations-counts"], ""),
+            (["-i", f"sqlite:{BAD_ONTOLOGY_DB}", "validate"], ""),
+        )
+        for args, expected in cases:
+            with self.subTest(args=args):
+                clear_cli_settings()
+                result = self.runner.invoke(main, [*args, missing])
+                self.assertEqual(0, result.exit_code, str(result.exception))
+                self.assertEqual(expected, result.stdout)
+
+        clear_cli_settings()
+        result = self.runner.invoke(main, [*db_arg, *assoc_input, "associations-graph", missing])
+        self.assertEqual(0, result.exit_code, str(result.exception))
+        graph = json.loads(result.stdout)["graphs"][0]
+        self.assertFalse(graph.get("nodes"))
+        self.assertFalse(graph.get("edges"))
+
+    def test_lexmatch_distinguishes_empty_query_from_no_filter(self):
+        other_ontology = str(INPUT_DIR / "alignment-test.obo")
+        args = ["-i", TEST_SIMPLE_OBO, "-a", f"simpleobo:{other_ontology}", "lexmatch"]
+        original = self.runner.invoke(main, args)
+        self.assertEqual(0, original.exit_code, str(original.exception))
+        self.assertIn("XX:1", original.stdout)
+
+        clear_cli_settings()
+        result = self.runner.invoke(main, [*args, "l=missing-label-for-test", "@", "XX:1"])
+        self.assertEqual(0, result.exit_code, str(result.exception))
+        self.assertNotIn("XX:1", result.stdout)
+
     # SEARCH
 
     def test_search_help(self):

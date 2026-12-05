@@ -278,9 +278,9 @@ def lexical_index_to_sssom(
     """
     mappings = []
     logging.info("Converting lexical index to SSSOM")
-    if subjects:
+    if subjects is not None:
         subjects = set(subjects)
-    if objects:
+    if objects is not None:
         objects = set(objects)
     if subjects and objects and subjects != objects:
         symmetric = True
@@ -301,10 +301,10 @@ def lexical_index_to_sssom(
                 if exclude_self_matches and e1_prefix == e2_prefix:
                     continue
                 for r1 in elementmap[e1]:
-                    if subjects and r1.element not in subjects:
+                    if subjects is not None and r1.element not in subjects:
                         continue
                     for r2 in elementmap[e2]:
-                        if objects and r2.element not in objects:
+                        if objects is not None and r2.element not in objects:
                             continue
                         if symmetric or r1.element < r2.element:
                             mapping = inferred_mapping(oi, term, r1, r2, ruleset=ruleset)
