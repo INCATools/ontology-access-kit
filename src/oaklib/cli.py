@@ -1642,6 +1642,8 @@ def tree(
     Display an ancestor graph as an ascii/markdown tree.
 
     For general instructions, see the viz command, which this is analogous too.
+    Use ``-O mermaid`` or ``-O d2`` to export diagram source. These formats
+    do not support the ``--root`` or ``--skip`` display filters.
 
     Example:
 

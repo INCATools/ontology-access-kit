@@ -4,6 +4,7 @@ Utilities for writing out obo graphs
 """
 
 import logging
+from os import PathLike
 from typing import Optional, TextIO, Union
 
 from linkml_runtime.dumpers import json_dumper, yaml_dumper
@@ -24,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 def write_graph_document(
     doc: GraphDocument,
-    output: Optional[Union[str, TextIO]] = None,
+    output: Optional[Union[str, PathLike[str], TextIO]] = None,
     format: str = None,
     view: Optional[bool] = None,
     **kwargs,
@@ -45,7 +46,7 @@ def write_graph_document(
 
 def write_graph(
     graph: Graph,
-    output: Optional[Union[str, TextIO]] = None,
+    output: Optional[Union[str, PathLike[str], TextIO]] = None,
     format: str = None,
     view: Optional[bool] = None,
     **kwargs,
@@ -60,7 +61,7 @@ def write_graph(
     """
     if format in DIAGRAM_FORMATS:
         diagram = graph_to_diagram(graph, format)
-        if isinstance(output, str):
+        if isinstance(output, (str, PathLike)):
             with open(output, "w", encoding="utf-8") as file:
                 file.write(diagram)
         else:
