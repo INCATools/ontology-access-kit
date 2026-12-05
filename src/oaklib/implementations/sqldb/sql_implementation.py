@@ -930,6 +930,7 @@ class SqlImplementation(
                 include_tbox=include_tbox,
                 include_abox=include_abox,
                 include_entailed=include_entailed,
+                include_dangling=include_dangling,
                 exclude_blank=exclude_blank,
             ):
                 yield o, p, s
@@ -937,7 +938,7 @@ class SqlImplementation(
         if subjects is not None:
             # materialize iterators
             subjects = list(subjects)
-        if subjects and not objects and self._relationships_by_subject_index:
+        if subjects and not objects and include_dangling and self._relationships_by_subject_index:
             # TODO: unify indexes with other implementations
             for s in subjects:
                 for _, p, o in self._relationships_by_subject_index.get(s, []):
@@ -994,7 +995,11 @@ class SqlImplementation(
         logging.debug(f"Relationships for s={subjects} p={predicates} o={objects}")
         if include_tbox:
             for s, p, o in self._tbox_relationships(
-                subjects, predicates, objects, include_entailed=include_entailed
+                subjects,
+                predicates,
+                objects,
+                include_entailed=include_entailed,
+                include_dangling=include_dangling,
             ):
                 if self.exclude_owl_top_and_bottom and o == OWL_THING:
                     continue
