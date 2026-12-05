@@ -4,6 +4,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -158,7 +159,7 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "ontology.db"
             shutil.copyfile(DB, db)
-            with sqlite3.connect(db) as connection:
+            with closing(sqlite3.connect(db)) as connection, connection:
                 connection.executemany(
                     "INSERT INTO statements (stanza, subject, predicate, object) VALUES (?, ?, ?, ?)",
                     [(source, *retained), (source, *dangling), (present, present, RDF_TYPE, "owl:Class")],
@@ -174,6 +175,14 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
                 self.assertEqual(
                     {retained},
                     set(adapter.relationships([source], predicates=[IS_A], include_dangling=False)),
+                )
+                self.assertEqual(
+                    {(present, IS_A, source)},
+                    set(
+                        adapter.relationships(
+                            objects=[source], predicates=[IS_A], include_dangling=False, invert=True
+                        )
+                    ),
                 )
 
     def test_entailed_relationships(self):
