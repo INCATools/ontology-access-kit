@@ -483,6 +483,13 @@ def _get_writer(
     return w
 
 
+def _finish_empty_result(writer: StreamingWriter) -> None:
+    if isinstance(writer, StreamingJsonWriter):
+        writer.file.write("[]\n")
+    else:
+        writer.finish()
+
+
 def _apply_changes(impl, changes: List[kgcl.Change]):
     if changes:
         logging.info(f"Applying {len(changes)} changes")
@@ -3445,7 +3452,9 @@ def relationships(
         raise NotImplementedError(f"Cannot execute this using {impl} of type {type(impl)}")
     curies = list(query_terms_iterator(terms, impl))
     if terms and not curies:
-        writer.finish()
+        if set_value and len(actual_predicates) != 1:
+            raise ValueError(f"predicates={actual_predicates}, expected exactly one")
+        _finish_empty_result(writer)
         return
     up_it = impl.relationships(
         curies,
@@ -3755,10 +3764,11 @@ def disjoints(
     ]
     if not isinstance(impl, OboGraphInterface):
         raise NotImplementedError(f"Cannot execute this using {type(impl)}")
-    if terms == ".all":
-        terms = None
-    term_it = query_terms_iterator(terms, impl) if terms else None
-    dxas = impl.disjoint_class_expressions_axioms(term_it, predicates=actual_predicates)
+    curies = list(query_terms_iterator(terms, impl)) if terms else None
+    if curies == []:
+        _finish_empty_result(writer)
+        return
+    dxas = impl.disjoint_class_expressions_axioms(curies, predicates=actual_predicates)
     for dxa in dxas:
         if named_classes_only and dxa.classExpressions:
             continue
@@ -4739,10 +4749,12 @@ def usages(
     used_by = None
     if "@" in terms:
         ix = terms.index("@")
-        curies = list(query_terms_iterator(terms[:ix], impl))
         used_by = terms[ix + 1 :]
-    else:
-        curies = list(query_terms_iterator(terms, impl))
+        terms = terms[:ix]
+    curies = list(query_terms_iterator(terms, impl))
+    if terms and not curies:
+        _finish_empty_result(writer)
+        return
     for usage in impl.usages(curies, used_by=used_by, used_by_prefixes=used_by_prefix, **kwargs):
         writer.emit(usage)
 
@@ -4852,6 +4864,9 @@ def associations(
         )
         if expand:
             writer.emit_header("The results include a round of expansion")
+    if terms and not curies:
+        _finish_empty_result(writer)
+        return
     qs_it = impl.associations(
         curies,
         predicates=actual_association_predicates,
@@ -5007,6 +5022,11 @@ def associations_graph(
     if not isinstance(impl, AssociationProviderInterface):
         raise NotImplementedError(f"Cannot execute this using {impl} of type {type(impl)}")
     curies = list(query_terms_iterator(terms, impl))
+    if terms and not curies:
+        write_graph_document(
+            GraphDocument(graphs=[Graph(id="associations")]), output, format=output_type
+        )
+        return
     # TODO: consider abstracting this into a method
     qs_it = impl.associations(
         curies,
@@ -5190,6 +5210,9 @@ def associations_counts(
     curies = list(query_terms_iterator(terms, impl))
     filter_dict = {k: v for k, v in (x.split("=") for x in filter)}
     kwargs["property_filter"] = filter_dict
+    if terms and not curies:
+        _finish_empty_result(writer)
+        return
     qs_it = impl.association_counts(
         curies,
         predicates=actual_association_predicates,
@@ -5747,6 +5770,9 @@ def validate(
         # note: currently the validate interface doesn't supported filtered lists,
         # so we post-hoc filter. This is potentially inefficient.
         entities = list(query_terms_iterator(terms, impl))
+        if not entities:
+            _finish_empty_result(writer)
+            return
     else:
         entities = None
     if not skip_structural_validation:
@@ -6455,8 +6481,10 @@ def lexmatch(
         if "@" in terms:
             ix = terms.index("@")
             logging.info(f"Splitting terms into two, position = {ix}")
-            subjects = list(query_terms_iterator(terms[0:ix], impl))
-            objects = list(query_terms_iterator(terms[ix + 1 :], impl))
+            subjects = list(query_terms_iterator(terms[0:ix], impl)) if ix else None
+            objects = (
+                list(query_terms_iterator(terms[ix + 1 :], impl)) if ix < len(terms) - 1 else None
+            )
         else:
             subjects = list(query_terms_iterator(terms, impl))
             objects = subjects
@@ -7680,6 +7708,9 @@ def generate_disjoints(
         raise NotImplementedError
     curies = list(query_terms_iterator(terms, impl))
     actual_predicates = process_predicates_arg(predicates, impl=impl)
+    if terms and not curies:
+        _finish_empty_result(writer)
+        return
     if not actual_predicates:
         actual_predicates = [IS_A]
     config = DisjointnessInducerConfig(
