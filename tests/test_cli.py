@@ -1079,6 +1079,23 @@ class TestCommandLineInterface(unittest.TestCase):
                     self.assertEqual(NUCLEUS, only_in.subject)
                     self.assertEqual(EUKARYOTA, only_in.taxon.id)
 
+    def test_ontology_diagram_output(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output = Path(tmpdir) / "graph.txt"
+            for command in ("viz", "tree"):
+                for output_type in ("mermaid", "d2"):
+                    with self.subTest(command=command, output_type=output_type):
+                        args = ["-i", TEST_SIMPLE_OBO, command, NUCLEUS, "-p", "i", "-O", output_type]
+                        result = self.runner.invoke(main, args)
+                        self.assertEqual(0, result.exit_code, result.output)
+                        self.assertIn("nucleus", result.stdout)
+                        self.assertIn("rdfs:subClassOf", result.stdout)
+                        self.assertIn("-->" if output_type == "mermaid" else "->", result.stdout)
+
+                        file_result = self.runner.invoke(main, [*args, "-o", str(output)])
+                        self.assertEqual(0, file_result.exit_code, file_result.output)
+                        self.assertEqual(result.stdout, output.read_text(encoding="utf-8"))
+
     # SEARCH
 
     def test_search_help(self):
