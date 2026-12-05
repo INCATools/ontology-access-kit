@@ -186,7 +186,11 @@ from oaklib.utilities.obograph_utils import (
     shortest_paths,
     trim_graph,
 )
-from oaklib.utilities.prefix_map_utils import load_named_prefix_maps, read_prefix_map
+from oaklib.utilities.prefix_map_utils import (
+    load_named_prefix_maps,
+    read_prefix_map,
+    validate_prefix_map,
+)
 from oaklib.utilities.publication_utils.pubmed_wrapper import PubmedWrapper
 from oaklib.utilities.subsets.slimmer_utils import (
     roll_up_to_named_subset,
@@ -519,7 +523,7 @@ def _apply_changes(impl, changes: List[kgcl.Change]):
 @click.option(
     "--named-prefix-map",
     multiple=True,
-    help="the name of a prefix map, e.g. obo, prefixcc",
+    help="A bundled (e.g. obo, semweb) or locally cached prefix map name",
 )
 @click.option(
     "--prefix-map",
@@ -698,7 +702,7 @@ def main(
         settings.autosave = True
     if prefix or named_prefix_map or prefix_map:
         try:
-            prefixes = dict(pair.split("=", 1) for pair in prefix)
+            prefixes = validate_prefix_map(dict(pair.split("=", 1) for pair in prefix))
             prefixes.update(load_named_prefix_maps(named_prefix_map))
             for path in prefix_map:
                 prefixes.update(read_prefix_map(path))

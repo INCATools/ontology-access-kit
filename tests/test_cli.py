@@ -11,8 +11,8 @@ from shutil import copyfile
 from typing import Optional
 from unittest.mock import MagicMock, patch
 
-import rdflib
 import pystow
+import rdflib
 import yaml
 from click.testing import CliRunner
 from kgcl_schema.datamodel.kgcl import MappingCreation, NodeChange, RemoveMapping
@@ -1086,7 +1086,7 @@ class TestCommandLineInterface(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             for name, contents in (
                 ("prefixes.yml", 'EXAMPLE: "https://example.org/id/"\n'),
-                ("prefixes.tsv", "EXAMPLE\thttps://example.org/id/\n"),
+                ("prefixes.tsv", "\nEXAMPLE\thttps://example.org/id/\n\n"),
             ):
                 with self.subTest(name=name):
                     clear_cli_settings()
@@ -1115,6 +1115,27 @@ class TestCommandLineInterface(unittest.TestCase):
                 adapter.update_prefix_map(prefixes)
                 self.assertIsNot(original, adapter.converter)
                 self.assertEqual("https://example.org/id/item", adapter.converter.expand("EXAMPLE:item"))
+
+    def test_custom_prefix_map_precedence_and_errors(self):
+        args = [
+            "-i", TEST_SIMPLE_OBO, "--prefix", "GO=https://example.org/inline/", "--named-prefix-map", "obo"
+        ]
+        original = self.runner.invoke(main, [*args, "prefixes", "GO"])
+        self.assertEqual(0, original.exit_code, original.output)
+        self.assertIn("GO\thttp://purl.obolibrary.org/obo/GO_", original.stdout)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "prefixes.tsv"
+            path.write_text("GO\thttps://example.org/file/\n", encoding="utf-8")
+            result = self.runner.invoke(main, [*args, "--prefix-map", str(path), "prefixes", "GO"])
+            self.assertEqual(0, result.exit_code, result.output)
+            self.assertIn("GO\thttps://example.org/file/", result.stdout)
+
+            path.write_text("\nGO\thttps://example.org/file/\textra\n", encoding="utf-8")
+            bad = self.runner.invoke(main, ["--prefix-map", str(path), "prefixes"])
+            self.assertEqual(2, bad.exit_code)
+            self.assertIn("Expected two tab-separated columns", bad.output)
+            self.assertIn("line 2", bad.output)
 
     # SEARCH
 

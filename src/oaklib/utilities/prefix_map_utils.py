@@ -17,15 +17,23 @@ def read_prefix_map(path: Union[str, Path]) -> dict[str, str]:
     path = Path(path)
     with path.open(encoding="utf-8", newline="") as stream:
         if path.suffix.lower() == ".tsv":
-            prefixes = dict(csv.reader(stream, delimiter="\t"))
+            reader = csv.reader(stream, delimiter="\t")
+            prefixes = {}
+            for row in reader:
+                if not row:
+                    continue
+                if len(row) != 2:
+                    raise ValueError(f"Expected two tab-separated columns in {path} at line {reader.line_num}")
+                prefixes[row[0]] = row[1]
         elif path.suffix.lower() in {".yaml", ".yml"}:
             prefixes = yaml.safe_load(stream)
         else:
             raise ValueError(f"Prefix maps must use .tsv, .yaml, or .yml: {path}")
-    return _validate_prefix_map(prefixes)
+    return validate_prefix_map(prefixes)
 
 
-def _validate_prefix_map(prefixes) -> dict[str, str]:
+def validate_prefix_map(prefixes) -> dict[str, str]:
+    """Require a mapping of non-empty prefixes and expansions."""
     if not isinstance(prefixes, Mapping) or not all(
         isinstance(key, str) and key and isinstance(value, str) and value
         for key, value in prefixes.items()
@@ -42,7 +50,7 @@ def _cache_path(name: str, *, create: bool = False) -> Path:
 
 def cache_prefix_map(name: str, prefixes: Mapping[str, str]) -> None:
     """Save a custom map under a reusable local name."""
-    prefixes = _validate_prefix_map(prefixes)
+    prefixes = validate_prefix_map(prefixes)
     path = _cache_path(name, create=True)
     stream = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
     temporary_path = Path(stream.name)
