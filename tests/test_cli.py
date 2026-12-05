@@ -1079,6 +1079,16 @@ class TestCommandLineInterface(unittest.TestCase):
                     self.assertEqual(NUCLEUS, only_in.subject)
                     self.assertEqual(EUKARYOTA, only_in.taxon.id)
 
+    def test_relationships_distinguishes_empty_query_from_no_filter(self):
+        args = ["-i", f"sqlite:{TEST_DB}", "relationships"]
+        unfiltered = self.runner.invoke(main, args)
+        self.assertEqual(0, unfiltered.exit_code, unfiltered.output)
+        self.assertIn(NUCLEUS, unfiltered.stdout)
+
+        empty = self.runner.invoke(main, [*args, "l=missing-label-for-test"])
+        self.assertEqual(0, empty.exit_code, empty.output)
+        self.assertEqual("", empty.stdout)
+
     # SEARCH
 
     def test_search_help(self):

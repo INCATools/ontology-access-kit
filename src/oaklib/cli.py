@@ -3444,6 +3444,9 @@ def relationships(
     if not isinstance(impl, BasicOntologyInterface):
         raise NotImplementedError(f"Cannot execute this using {impl} of type {type(impl)}")
     curies = list(query_terms_iterator(terms, impl))
+    if terms and not curies:
+        writer.finish()
+        return
     up_it = impl.relationships(
         curies,
         predicates=actual_predicates,
