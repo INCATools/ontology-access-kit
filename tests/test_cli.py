@@ -12,6 +12,7 @@ from typing import Optional
 from unittest.mock import MagicMock, patch
 
 import rdflib
+import pystow
 import yaml
 from click.testing import CliRunner
 from kgcl_schema.datamodel.kgcl import MappingCreation, NodeChange, RemoveMapping
@@ -30,7 +31,9 @@ from oaklib.datamodels.vocabulary import (
 from oaklib.implementations.wikidata.wikidata_implementation import (
     WikidataImplementation,
 )
+from oaklib.interfaces.basic_ontology_interface import BasicOntologyInterface
 from oaklib.utilities.kgcl_utilities import parse_kgcl_files
+from oaklib.utilities.prefix_map_utils import cache_prefix_map, load_named_prefix_maps
 from tests import (
     ATOM,
     CATALYTIC_ACTIVITY,
@@ -1078,6 +1081,40 @@ class TestCommandLineInterface(unittest.TestCase):
                     only_in = st.only_in[0]
                     self.assertEqual(NUCLEUS, only_in.subject)
                     self.assertEqual(EUKARYOTA, only_in.taxon.id)
+
+    def test_custom_prefix_map_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name, contents in (
+                ("prefixes.yml", 'EXAMPLE: "https://example.org/id/"\n'),
+                ("prefixes.tsv", "EXAMPLE\thttps://example.org/id/\n"),
+            ):
+                with self.subTest(name=name):
+                    clear_cli_settings()
+                    path = Path(tmpdir) / name
+                    path.write_text(contents, encoding="utf-8")
+                    result = self.runner.invoke(
+                        main, ["--prefix-map", str(path), "prefixes", "EXAMPLE", "GO"]
+                    )
+                    self.assertEqual(0, result.exit_code, result.output)
+                    self.assertIn("EXAMPLE\thttps://example.org/id/", result.stdout)
+                    self.assertIn("GO\thttp://purl.obolibrary.org/obo/GO_", result.stdout)
+
+    def test_custom_prefix_map_cache(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch("oaklib.utilities.prefix_map_utils.OAKLIB_MODULE", pystow.Module(Path(tmpdir))):
+                prefixes = {"EXAMPLE": "https://example.org/id/"}
+                cache_prefix_map("local-test", prefixes)
+                self.assertEqual(prefixes, load_named_prefix_maps(["local-test"]))
+                result = self.runner.invoke(main, ["--named-prefix-map", "local-test", "prefixes", "EXAMPLE"])
+                self.assertEqual(0, result.exit_code, result.output)
+                self.assertIn("EXAMPLE\thttps://example.org/id/", result.stdout)
+                self.assertIn("rdf", load_named_prefix_maps(["semweb"]))
+
+                adapter = BasicOntologyInterface()
+                original = adapter.converter
+                adapter.update_prefix_map(prefixes)
+                self.assertIsNot(original, adapter.converter)
+                self.assertEqual("https://example.org/id/item", adapter.converter.expand("EXAMPLE:item"))
 
     # SEARCH
 
