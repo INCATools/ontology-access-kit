@@ -91,6 +91,8 @@ and tracing upwards through is_a and part_of relationships:
 
     uberon viz -p i,p hand foot
 
+.. _cache_control:
+
 Cache Control
 -------------
 
