@@ -33,7 +33,6 @@ from kgcl_schema.datamodel import kgcl
 from linkml_runtime.dumpers import json_dumper, yaml_dumper
 from linkml_runtime.loaders import yaml_loader
 from linkml_runtime.utils.introspection import package_schemaview
-from prefixmaps.io.parser import load_multi_context
 from pydantic import BaseModel
 from sssom.parsers import parse_sssom_table, to_mapping_set_document
 
@@ -186,6 +185,11 @@ from oaklib.utilities.obograph_utils import (
     remove_unlabeled_nodes,
     shortest_paths,
     trim_graph,
+)
+from oaklib.utilities.prefix_map_utils import (
+    load_named_prefix_maps,
+    read_prefix_map,
+    validate_prefix_map,
 )
 from oaklib.utilities.publication_utils.pubmed_wrapper import PubmedWrapper
 from oaklib.utilities.subsets.slimmer_utils import (
@@ -519,7 +523,13 @@ def _apply_changes(impl, changes: List[kgcl.Change]):
 @click.option(
     "--named-prefix-map",
     multiple=True,
-    help="the name of a prefix map, e.g. obo, prefixcc",
+    help="A bundled (e.g. obo, semweb) or locally cached prefix map name",
+)
+@click.option(
+    "--prefix-map",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    multiple=True,
+    help="A YAML or two-column TSV file of prefix expansions",
 )
 @click.option(
     "--prefix",
@@ -586,6 +596,7 @@ def main(
     save_as: str,
     autosave: bool,
     named_prefix_map,
+    prefix_map,
     metamodel_mappings,
     requests_cache_db,
     prefix,
@@ -689,18 +700,17 @@ def main(
             raise ValueError("Cannot specify both --save-as and --autosave")
         settings.impl = settings.impl.clone(get_resource_from_shorthand(save_as))
         settings.autosave = True
-    if prefix:
-        for p in prefix:
-            [pfx, ns] = p.split("=", 1)
-            if isinstance(settings.impl, BasicOntologyInterface):
-                settings.impl.prefix_map()[pfx] = ns
-    if named_prefix_map:
-        pm = load_multi_context(list(named_prefix_map))
-        for pfx, ns in pm.as_dict().items():
-            if settings.impl is None:
-                logging.info("Creating dummy BasicOntologyInterface to hold prefixes")
-                settings.impl = BasicOntologyInterface()
-            settings.impl.prefix_map()[pfx] = ns
+    if prefix or named_prefix_map or prefix_map:
+        try:
+            prefixes = validate_prefix_map(dict(pair.split("=", 1) for pair in prefix))
+            prefixes.update(load_named_prefix_maps(named_prefix_map))
+            for path in prefix_map:
+                prefixes.update(read_prefix_map(path))
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            raise click.UsageError(str(exc)) from exc
+        if settings.impl is None:
+            settings.impl = BasicOntologyInterface()
+        settings.impl.update_prefix_map(prefixes)
 
 
 @main.command()

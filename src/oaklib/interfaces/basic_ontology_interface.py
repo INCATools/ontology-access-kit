@@ -190,6 +190,11 @@ class BasicOntologyInterface(OntologyInterface, ABC):
             self._prefix_map = copy(get_default_prefix_map())
         return self._prefix_map
 
+    def update_prefix_map(self, prefixes: Mapping[str, str]) -> None:
+        """Add or override prefix expansions and refresh the CURIE converter."""
+        self.prefix_map().update(prefixes)
+        self._converter = None
+
     @deprecated("Replaced by prefix_map")
     def get_prefix_map(self) -> PREFIX_MAP:
         """

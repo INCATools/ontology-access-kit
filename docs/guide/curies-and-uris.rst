@@ -85,6 +85,22 @@ For most purposes, the default prefixmap should suffice.
 
 You can also choose to override the default prefixmap with your own, using the ``--prefix`` or ``--named-prefix-map`` options.
 
+Use ``--prefix-map FILE`` for a YAML mapping or a headerless TSV with a prefix and URI expansion on each line.
+Files override named maps and individual ``--prefix`` pairs. Later files override earlier files.
+The bundled ``obo`` and ``semweb`` maps are available offline. Named maps use the first expansion
+for a prefix when more than one named map supplies it.
+
+To reuse a map under a local name, save it in the OAK cache from Python:
+
+.. code-block:: python
+
+    from oaklib.utilities.prefix_map_utils import cache_prefix_map, read_prefix_map
+
+    cache_prefix_map("project", read_prefix_map("project.yml"))
+
+You can then use ``runoak --named-prefix-map project prefixes`` or call
+``load_named_prefix_maps(["project"])`` from Python.
+
 In python this can be done by accessing the prefixmap directly:
 
 .. code-block:: python

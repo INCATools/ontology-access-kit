@@ -11,6 +11,7 @@ from shutil import copyfile
 from typing import Optional
 from unittest.mock import MagicMock, patch
 
+import pystow
 import rdflib
 import yaml
 from click.testing import CliRunner
@@ -30,7 +31,9 @@ from oaklib.datamodels.vocabulary import (
 from oaklib.implementations.wikidata.wikidata_implementation import (
     WikidataImplementation,
 )
+from oaklib.interfaces.basic_ontology_interface import BasicOntologyInterface
 from oaklib.utilities.kgcl_utilities import parse_kgcl_files
+from oaklib.utilities.prefix_map_utils import cache_prefix_map, load_named_prefix_maps
 from tests import (
     ATOM,
     CATALYTIC_ACTIVITY,
@@ -1078,6 +1081,61 @@ class TestCommandLineInterface(unittest.TestCase):
                     only_in = st.only_in[0]
                     self.assertEqual(NUCLEUS, only_in.subject)
                     self.assertEqual(EUKARYOTA, only_in.taxon.id)
+
+    def test_custom_prefix_map_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name, contents in (
+                ("prefixes.yml", 'EXAMPLE: "https://example.org/id/"\n'),
+                ("prefixes.tsv", "\nEXAMPLE\thttps://example.org/id/\n\n"),
+            ):
+                with self.subTest(name=name):
+                    clear_cli_settings()
+                    path = Path(tmpdir) / name
+                    path.write_text(contents, encoding="utf-8")
+                    result = self.runner.invoke(
+                        main, ["--prefix-map", str(path), "prefixes", "EXAMPLE", "GO"]
+                    )
+                    self.assertEqual(0, result.exit_code, result.output)
+                    self.assertIn("EXAMPLE\thttps://example.org/id/", result.stdout)
+                    self.assertIn("GO\thttp://purl.obolibrary.org/obo/GO_", result.stdout)
+
+    def test_custom_prefix_map_cache(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with patch("oaklib.utilities.prefix_map_utils.OAKLIB_MODULE", pystow.Module(Path(tmpdir))):
+                prefixes = {"EXAMPLE": "https://example.org/id/"}
+                cache_prefix_map("local-test", prefixes)
+                self.assertEqual(prefixes, load_named_prefix_maps(["local-test"]))
+                result = self.runner.invoke(main, ["--named-prefix-map", "local-test", "prefixes", "EXAMPLE"])
+                self.assertEqual(0, result.exit_code, result.output)
+                self.assertIn("EXAMPLE\thttps://example.org/id/", result.stdout)
+                self.assertIn("rdf", load_named_prefix_maps(["semweb"]))
+
+                adapter = BasicOntologyInterface()
+                original = adapter.converter
+                adapter.update_prefix_map(prefixes)
+                self.assertIsNot(original, adapter.converter)
+                self.assertEqual("https://example.org/id/item", adapter.converter.expand("EXAMPLE:item"))
+
+    def test_custom_prefix_map_precedence_and_errors(self):
+        args = [
+            "-i", TEST_SIMPLE_OBO, "--prefix", "GO=https://example.org/inline/", "--named-prefix-map", "obo"
+        ]
+        original = self.runner.invoke(main, [*args, "prefixes", "GO"])
+        self.assertEqual(0, original.exit_code, original.output)
+        self.assertIn("GO\thttp://purl.obolibrary.org/obo/GO_", original.stdout)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "prefixes.tsv"
+            path.write_text("GO\thttps://example.org/file/\n", encoding="utf-8")
+            result = self.runner.invoke(main, [*args, "--prefix-map", str(path), "prefixes", "GO"])
+            self.assertEqual(0, result.exit_code, result.output)
+            self.assertIn("GO\thttps://example.org/file/", result.stdout)
+
+            path.write_text("\nGO\thttps://example.org/file/\textra\n", encoding="utf-8")
+            bad = self.runner.invoke(main, ["--prefix-map", str(path), "prefixes"])
+            self.assertEqual(2, bad.exit_code)
+            self.assertIn("Expected two tab-separated columns", bad.output)
+            self.assertIn("line 2", bad.output)
 
     # SEARCH
 
