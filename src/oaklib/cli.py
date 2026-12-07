@@ -906,7 +906,7 @@ def obsoletes(
 @click.option(
     "--compare-with",
     "-X",
-    help="Compare with another ontology",
+    help="Summarize changes from this earlier ontology to the input ontology",
 )
 @has_prefix_option
 @output_option
@@ -972,8 +972,8 @@ def statistics(
     Change statistics:
 
     You can optionally combine the ontology statistics with a change
-    summary relative to another ontology, using the ``--compare-with``
-    option.
+    summary from an earlier ontology to the input ontology, using the
+    ``--compare-with`` option to specify the earlier ontology.
 
     Example:
 
@@ -1013,11 +1013,11 @@ def statistics(
     if compare_with:
         if branches:
             raise click.UsageError("Cannot specify both branches and compare_with")
-        if not isinstance(impl, DifferInterface):
-            raise NotImplementedError(f"Cannot execute this using {impl} of type {type(impl)}")
         other = get_adapter(compare_with)
-        logging.info(f"Comparing {impl} with {other} using {diff_config}")
-        diff_stats = impl.diff_summary(other, configuration=diff_config)
+        if not isinstance(other, DifferInterface):
+            raise NotImplementedError(f"Cannot execute this using {other} of type {type(other)}")
+        logging.info(f"Comparing {other} with {impl} using {diff_config}")
+        diff_stats = other.diff_summary(impl, configuration=diff_config)
     if not branches and not group_by_property:
         ssc = impl.branch_summary_statistics(prefixes=prefixes)
     else:

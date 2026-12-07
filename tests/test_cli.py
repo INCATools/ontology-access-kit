@@ -1834,6 +1834,35 @@ class TestCommandLineInterface(unittest.TestCase):
                     obj = yaml.safe_load(file)
                     test(obj)
 
+    def test_statistics_compares_previous_to_current(self):
+        obo = """format-version: 1.2
+ontology: test
+
+[Term]
+id: TEST:0001
+name: retained term
+namespace: test
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            previous = Path(tmpdir) / "previous.obo"
+            current = Path(tmpdir) / "current.obo"
+            previous.write_text(obo, encoding="utf-8")
+            current.write_text(
+                obo + "\n[Term]\nid: TEST:0002\nname: new term\nnamespace: test\n",
+                encoding="utf-8",
+            )
+            args = ["-i", f"simpleobo:{current}", "statistics", "--group-by-obo-namespace"]
+            result = self.runner.invoke(main, [*args, "--compare-with", f"simpleobo:{previous}"])
+            self.assertEqual(0, result.exit_code, result.output)
+            current_statistics = yaml.safe_load(result.stdout)["partitions"]["test"]
+            self.assertEqual(2, current_statistics["class_count"])
+            self.assertEqual(1, current_statistics["change_summary"]["ClassCreation"])
+            self.assertNotIn("NodeDeletion", current_statistics["change_summary"])
+
+            result = self.runner.invoke(main, args)
+            self.assertEqual(0, result.exit_code, result.output)
+            self.assertEqual(2, yaml.safe_load(result.stdout)["partitions"]["test"]["class_count"])
+
     # ANNOTATE
     def test_annotate_file(self):
         outfile = f"{OUTPUT_DIR}/matcher-test-annotate-file.txt"
