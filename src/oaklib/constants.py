@@ -3,6 +3,7 @@
 import os
 
 import pystow
+from requests import Response
 
 from oaklib.utilities.caching import FileCache
 
@@ -29,6 +30,11 @@ SEMSQL_SQLITE_URL_BASE = os.environ.get(
     "OAKLIB_SEMSQL_SQLITE_URL_BASE", "https://semanticsql.berkeleybop.io"
 )
 
+def _check_download_response(response: Response, *args, **kwargs) -> None:
+    """Reject HTTP errors before older Pystow versions cache their response bodies."""
+    response.raise_for_status()
+
+
 # The semantic-sql CDN is fronted by Cloudflare, which rejects requests sent with the default
 # ``Python-urllib/x.y`` User-Agent (HTTP 403). pystow's default download backend is urllib and
 # cannot set request headers, so we download these databases via the ``requests`` backend with an
@@ -36,4 +42,5 @@ SEMSQL_SQLITE_URL_BASE = os.environ.get(
 SEMSQL_SQLITE_DOWNLOAD_KWARGS = {
     "backend": "requests",
     "headers": {"User-Agent": "oaklib"},
+    "hooks": {"response": _check_download_response},
 }

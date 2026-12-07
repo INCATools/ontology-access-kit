@@ -19,6 +19,7 @@ from typing import (
     Type,
     Union,
 )
+from urllib.error import HTTPError as UrlHTTPError
 
 import rdflib
 import semsql.builder.builder as semsql_builder
@@ -28,6 +29,8 @@ from linkml_runtime import SchemaView
 from linkml_runtime.dumpers import json_dumper
 from linkml_runtime.utils.introspection import package_schemaview
 from linkml_runtime.utils.metamodelcore import URIorCURIE
+from pystow.utils import DownloadError
+from requests import HTTPError
 from semsql.sqla.semsql import (  # HasMappingStatement,
     AnnotationPropertyNode,
     Base,
@@ -349,9 +352,26 @@ class SqlImplementation(
                 # Option 1 uses direct URL construction:
                 url = f"{SEMSQL_SQLITE_URL_BASE}/{prefix}.db.gz"
                 logging.info(f"Ensuring gunzipped for {url}")
-                db_path = FILE_CACHE.ensure_gunzip(
-                    url=url, autoclean=False, download_kwargs=SEMSQL_SQLITE_DOWNLOAD_KWARGS
-                )
+                try:
+                    db_path = FILE_CACHE.ensure_gunzip(
+                        url=url, autoclean=False, download_kwargs=SEMSQL_SQLITE_DOWNLOAD_KWARGS
+                    )
+                except (DownloadError, HTTPError, UrlHTTPError) as error:
+                    cause = error
+                    if isinstance(error, DownloadError):
+                        cause = error.__cause__ or getattr(error, "exc", None)
+                    if isinstance(cause, HTTPError) and cause.response is not None:
+                        status = cause.response.status_code
+                    elif isinstance(cause, UrlHTTPError):
+                        status = cause.code
+                    else:
+                        status = None
+                    if status == 404:
+                        raise FileNotFoundError(
+                            f"No prebuilt SQLite database for ontology prefix {prefix!r}. "
+                            "Check the prefix or provide a local SQLite database."
+                        ) from error
+                    raise
                 # Option 2 uses botocore to interface with the S3 API directly:
                 # db_path = OAKLIB_MODULE.ensure_from_s3(s3_bucket="bbop-sqlite", s3_key=f"{prefix}.db")
                 locator = f"sqlite:///{db_path}"
