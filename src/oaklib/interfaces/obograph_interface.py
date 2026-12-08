@@ -369,6 +369,36 @@ class OboGraphInterface(BasicOntologyInterface, ABC):
             g = self.ancestor_graph(start_curies, predicates).edges
             yield from _edges_to_nodes(start_curies, g, reflexive)
 
+    def ancestors_by_distance(
+        self,
+        start_curies: Union[CURIE, List[CURIE]],
+        predicates: Optional[List[PRED_CURIE]] = None,
+        reflexive: bool = True,
+    ) -> Iterable[CURIE]:
+        """Yield ancestors by shortest path from the requested start nodes.
+
+        Starts are at distance zero. When a term has multiple paths to a
+        start, its shortest path determines its position. Ties are ordered
+        by CURIE. This uses graph edges, not the backend's entailed results.
+        ``ancestors()`` retains its existing ordering.
+        """
+        starts = [start_curies] if isinstance(start_curies, str) else start_curies
+        if not starts:
+            return
+
+        parents = defaultdict(set)
+        for edge in self.ancestor_graph(starts, predicates).edges:
+            parents[edge.sub].add(edge.obj)
+
+        frontier = set(starts)
+        visited = set(frontier)
+        if reflexive:
+            yield from sorted(frontier)
+        while frontier:
+            frontier = {parent for curie in frontier for parent in parents[curie]} - visited
+            visited.update(frontier)
+            yield from sorted(frontier)
+
     def descendants(
         self,
         start_curies: Union[CURIE, List[CURIE]],
