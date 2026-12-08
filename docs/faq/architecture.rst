@@ -70,8 +70,25 @@ Native data models have the OAK w3id namespace - for example, `<https://w3id.org
 What is an iterator and why does OAK use them so much?
 ---------------------
 
-OAK uses iterators in place of lists in a lot of places, in order to make the
-code more scalable and more amenable to streaming.
+OAK returns iterators for many operations so you can process the first
+results without waiting for all results or keeping them all in memory. For
+example, for a local OBO ontology:
+
+.. code-block:: python
+
+   from oaklib import get_adapter
+
+   adapter = get_adapter("simpleobo:my-ontology.obo")
+   entities = iter(adapter.entities())
+   first = next(entities, None)
+   for curie in entities:
+       print(curie)
+
+The loop starts after ``first``. Once this iterator is exhausted, looping
+over ``entities`` again yields nothing. Call ``adapter.entities()`` again to
+start another traversal. If you need to count the results, index them, or
+reuse a snapshot, use ``list(adapter.entities())``. The list holds every
+result, so it uses more memory than processing them one at a time.
 
 See :term:`Iterator`.
 
