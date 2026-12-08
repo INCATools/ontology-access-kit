@@ -136,7 +136,7 @@ For example:
     any surprises.
 
 Here ``t`` searches labels and aliases, and ``^`` matches their beginnings.
-See the `search interface <../interfaces/search.html>`_ for the full selector syntax.
+See the :ref:`search_syntax` for the full selector syntax.
 
 This will give results like:
 
