@@ -1,7 +1,11 @@
 import logging
 import os
 import shutil
+import sqlite3
+import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 
 import requests
@@ -145,6 +149,41 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
     def test_relationships(self):
         oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{str(DB)}"))
         self.compliance_tester.test_relationships(oi, ignore_annotation_edges=False)
+
+    def test_relationships_can_exclude_dangling_targets(self):
+        source = "TEST:source"
+        present = "TEST:present"
+        absent = "TEST:absent"
+        retained = (source, IS_A, present)
+        dangling = (source, IS_A, absent)
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "ontology.db"
+            shutil.copyfile(DB, db)
+            with closing(sqlite3.connect(db)) as connection, connection:
+                connection.executemany(
+                    "INSERT INTO statements (stanza, subject, predicate, object) VALUES (?, ?, ?, ?)",
+                    [(source, *retained), (source, *dangling), (present, present, RDF_TYPE, "owl:Class")],
+                )
+
+            adapter = get_adapter(db)
+            for precomputed in (False, True):
+                if precomputed:
+                    adapter.precompute_lookups()
+                self.assertEqual(
+                    {retained, dangling}, set(adapter.relationships([source], predicates=[IS_A]))
+                )
+                self.assertEqual(
+                    {retained},
+                    set(adapter.relationships([source], predicates=[IS_A], include_dangling=False)),
+                )
+                self.assertEqual(
+                    {(present, IS_A, source)},
+                    set(
+                        adapter.relationships(
+                            objects=[source], predicates=[IS_A], include_dangling=False, invert=True
+                        )
+                    ),
+                )
 
     def test_entailed_relationships(self):
         oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{str(DB)}"))
