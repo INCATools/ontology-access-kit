@@ -4,12 +4,14 @@ Utilities for writing out obo graphs
 """
 
 import logging
+from os import PathLike
 from typing import Optional, TextIO, Union
 
 from linkml_runtime.dumpers import json_dumper, yaml_dumper
 
 from oaklib import OntologyResource
 from oaklib.converters.obo_graph_to_cx_converter import OboGraphToCXConverter
+from oaklib.converters.obo_graph_to_diagram import DIAGRAM_FORMATS, graph_to_diagram
 from oaklib.converters.obo_graph_to_rdf_owl_converter import OboGraphToRdfOwlConverter
 from oaklib.datamodels.obograph import Graph, GraphDocument
 from oaklib.implementations import ProntoImplementation
@@ -23,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 def write_graph_document(
     doc: GraphDocument,
-    output: Optional[Union[str, TextIO]] = None,
+    output: Optional[Union[str, PathLike[str], TextIO]] = None,
     format: str = None,
     view: Optional[bool] = None,
     **kwargs,
@@ -44,7 +46,7 @@ def write_graph_document(
 
 def write_graph(
     graph: Graph,
-    output: Optional[Union[str, TextIO]] = None,
+    output: Optional[Union[str, PathLike[str], TextIO]] = None,
     format: str = None,
     view: Optional[bool] = None,
     **kwargs,
@@ -57,7 +59,14 @@ def write_graph(
     :param format:
     :return:
     """
-    if view or format in RENDER_FORMATS:
+    if format in DIAGRAM_FORMATS:
+        diagram = graph_to_diagram(graph, format)
+        if isinstance(output, (str, PathLike)):
+            with open(output, "w", encoding="utf-8") as file:
+                file.write(diagram)
+        else:
+            print(diagram, file=output, end="")
+    elif view or format in RENDER_FORMATS:
         graph_to_image(
             graph,
             imgfile=output,

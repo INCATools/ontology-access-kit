@@ -41,6 +41,7 @@ import oaklib.datamodels.taxon_constraints as tcdm
 from oaklib import __version__, datamodels
 from oaklib.constants import FILE_CACHE
 from oaklib.converters.logical_definition_flattener import LogicalDefinitionFlattener
+from oaklib.converters.obo_graph_to_diagram import DIAGRAM_FORMATS
 from oaklib.datamodels import synonymizer_datamodel
 from oaklib.datamodels.association import RollupGroup
 from oaklib.datamodels.cross_ontology_diff import DiffCategory
@@ -1475,14 +1476,15 @@ def viz(
     output: str,
 ):
     """
-    Visualize an ancestor graph using **obographviz**
+    Visualize an ancestor graph.
 
     For general background on what is meant by a graph in OAK,
     see https://incatools.github.io/ontology-access-kit/interfaces/obograph
 
     .. note::
 
-       This requires that `obographviz <https://github.com/INCATools/obographviz>`_ is installed.
+       Image rendering requires `obographviz <https://github.com/INCATools/obographviz>`_.
+       Use ``-O mermaid`` or ``-O d2`` to export diagram source.
 
     Example:
 
@@ -1640,6 +1642,8 @@ def tree(
     Display an ancestor graph as an ascii/markdown tree.
 
     For general instructions, see the viz command, which this is analogous too.
+    Use ``-O mermaid`` or ``-O d2`` to export diagram source. These formats
+    do not support the ``--root`` or ``--skip`` display filters.
 
     Example:
 
@@ -1739,7 +1743,11 @@ def tree(
     )
     if max_hops is not None:
         graph = trim_graph(graph, curies, distance=max_hops)
-    if output_type in ["d3viz", "d3viz_relational"]:
+    if output_type in DIAGRAM_FORMATS:
+        if root or skip:
+            raise click.UsageError("--root and --skip are unavailable with Mermaid or D2 output")
+        write_graph(graph, format=output_type, output=output)
+    elif output_type in ["d3viz", "d3viz_relational"]:
         trees = graph_to_d3viz_objects(
             graph,
             predicates=actual_predicates,
