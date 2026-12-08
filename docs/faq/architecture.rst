@@ -68,7 +68,7 @@ OAK uses a mixture of native an external data models.
 Native data models have the OAK w3id namespace - for example, `<https://w3id.org/oak/class-enrichment>`_.
 
 What is an iterator and why does OAK use them so much?
----------------------
+-----------------------------------------------------
 
 OAK returns iterators for many operations so you can process the first
 results without waiting for all results or keeping them all in memory. For
@@ -79,7 +79,7 @@ example, for a local OBO ontology:
    from oaklib import get_adapter
 
    adapter = get_adapter("simpleobo:my-ontology.obo")
-   entities = iter(adapter.entities())
+   entities = adapter.entities()
    first = next(entities, None)
    for curie in entities:
        print(curie)
@@ -89,6 +89,20 @@ over ``entities`` again yields nothing. Call ``adapter.entities()`` again to
 start another traversal. If you need to count the results, index them, or
 reuse a snapshot, use ``list(adapter.entities())``. The list holds every
 result, so it uses more memory than processing them one at a time.
+
+To look up tuple results by their first item, use the helpers in
+``oaklib.utilities.basic_utils``:
+
+.. code-block:: python
+
+   from oaklib.utilities.basic_utils import pairs_as_dict, triples_as_dict
+
+   labels_by_term = pairs_as_dict(adapter.labels(adapter.entities()))
+   relationships_by_subject = triples_as_dict(adapter.relationships())
+
+For pairs, each key maps to a list of second items. For triples, each
+subject maps to a list of ``(predicate, object)`` pairs. Both helpers
+consume the iterator and retain all the grouped results in memory.
 
 See :term:`Iterator`.
 
