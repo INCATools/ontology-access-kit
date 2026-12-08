@@ -4,6 +4,7 @@ from collections import defaultdict
 from copy import copy
 from dataclasses import dataclass, field
 from enum import Enum
+from graphlib import CycleError, TopologicalSorter
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
 from sssom.constants import RDFS_SUBCLASS_OF, RDFS_SUBPROPERTY_OF
@@ -342,11 +343,13 @@ class OboGraphInterface(BasicOntologyInterface, ABC):
     ) -> Iterable[CURIE]:
         """
         Ancestors obtained from a walk starting from start_curies ending in roots, following only the specified
-        predicates.
+        predicates. Graph walks yield leaves before their parents, with CURIE order
+        within each level. Remaining nodes in a cyclic graph are yielded by CURIE.
+        Entailment uses the backend's ordering.
 
         .. note::
 
-           This operation is reflexive: self is included
+           This operation is reflexive by default: self is included
 
         :param start_curies: curie or curies to start the walk from
         :param predicates: only traverse over these (traverses over all if this is not set)
@@ -366,38 +369,27 @@ class OboGraphInterface(BasicOntologyInterface, ABC):
                     yield o
                     yielded.add(o)
         else:
-            g = self.ancestor_graph(start_curies, predicates).edges
-            yield from _edges_to_nodes(start_curies, g, reflexive)
+            starts = {start_curies} if isinstance(start_curies, str) else set(start_curies)
+            sorter = TopologicalSorter()
+            for curie in starts:
+                sorter.add(curie)
+            edges = self.ancestor_graph(start_curies, predicates).edges
+            for edge in edges:
+                sorter.add(edge.obj, edge.sub)
 
-    def ancestors_by_distance(
-        self,
-        start_curies: Union[CURIE, List[CURIE]],
-        predicates: Optional[List[PRED_CURIE]] = None,
-        reflexive: bool = True,
-    ) -> Iterable[CURIE]:
-        """Yield ancestors by shortest path from the requested start nodes.
+            seen = set()
+            try:
+                sorter.prepare()
+            except CycleError:
+                # Keep any ordered, acyclic prefix and emit the remaining nodes once.
+                pass
+            while sorter.is_active():
+                ready = sorted(sorter.get_ready())
+                seen.update(ready)
+                yield from (curie for curie in ready if reflexive or curie not in starts)
+                sorter.done(*ready)
 
-        Starts are at distance zero. When a term has multiple paths to a
-        start, its shortest path determines its position. Ties are ordered
-        by CURIE. This uses graph edges, not the backend's entailed results.
-        ``ancestors()`` retains its existing ordering.
-        """
-        starts = [start_curies] if isinstance(start_curies, str) else start_curies
-        if not starts:
-            return
-
-        parents = defaultdict(set)
-        for edge in self.ancestor_graph(starts, predicates).edges:
-            parents[edge.sub].add(edge.obj)
-
-        frontier = set(starts)
-        visited = set(frontier)
-        if reflexive:
-            yield from sorted(frontier)
-        while frontier:
-            frontier = {parent for curie in frontier for parent in parents[curie]} - visited
-            visited.update(frontier)
-            yield from sorted(frontier)
+            yield from sorted(set(_edges_to_nodes(start_curies, edges, reflexive)) - seen)
 
     def descendants(
         self,
