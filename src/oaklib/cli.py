@@ -721,6 +721,7 @@ def search(terms, output_type: str, autolabel, output: TextIO):
 
     Quote selectors such as 't^wing vein' (starts with), 't~wing vein' (contains),
     'l=wing vein' (exact label), and 't/^wing vein L[0-9]+$' (regular expression).
+    The 't' prefix searches labels and aliases, while 'l' searches labels only.
     The tutorial explains the selector syntax:
     https://incatools.github.io/ontology-access-kit/intro/tutorial01.html#search
 

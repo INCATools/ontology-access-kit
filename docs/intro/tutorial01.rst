@@ -135,8 +135,8 @@ For example:
     prefer the more compact form. For the whole command line interface we attempt to follow common standards to avoid
     any surprises.
 
-Here ``t`` means "term" (search in all term fields) and ``^`` means "starts with" (don't worry if this sounds a
-bit abstract just now, this will be introduced in more detail later).
+Here ``t`` searches labels and aliases, and ``^`` matches their beginnings.
+See the `search interface <../interfaces/search.html>`_ for the full selector syntax.
 
 This will give results like:
 
