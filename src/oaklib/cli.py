@@ -717,7 +717,12 @@ def search(terms, output_type: str, autolabel, output: TextIO):
         runoak -i uberon.obo search limb
 
     This uses the Pronto implementation to load uberon from disk, and does a basic substring
-    search over the labels and synonyms - results are not ranked
+    search over the labels and synonyms - results are not ranked.
+
+    Quote selectors such as 't^wing vein' (starts with), 't~wing vein' (contains),
+    'l=wing vein' (exact label), and 't/^wing vein L[0-9]+$' (regular expression).
+    The tutorial explains the selector syntax:
+    https://incatools.github.io/ontology-access-kit/intro/tutorial01.html#search
 
     Bioportal (all ontologies):
 

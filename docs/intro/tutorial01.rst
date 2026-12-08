@@ -96,7 +96,33 @@ Search
 ^^^^^^^^
 
 You can use the `search command <https://incatools.github.io/ontology-access-kit/cli.html#runoak-search>`_ to search for terms.
-You can also use a special search syntax like this:
+The selector at the start of a search argument combines a field prefix
+with a matching operator. For example, ``t`` searches labels and aliases
+and ``l`` searches labels only. Quote the argument as one shell word, especially
+when it contains spaces or regular-expression punctuation.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Operator
+     - Match
+     - Example argument
+   * - ``^``
+     - Starts with
+     - ``'t^wing vein'``
+   * - ``~``
+     - Contains
+     - ``'t~wing vein'``
+   * - ``=``
+     - Exact
+     - ``'l=wing vein'``
+   * - ``/``
+     - Regular expression
+     - ``'t/^wing vein L[0-9]+$'``
+
+These examples use a SQLite ontology. Matching support can vary by backend.
+
+For example:
 
 .. code-block::
 
