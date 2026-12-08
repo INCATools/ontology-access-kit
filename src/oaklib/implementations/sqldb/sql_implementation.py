@@ -2221,11 +2221,11 @@ class SqlImplementation(
             q = q.group_by(EntailedEdge.object)
             logging.info(f"QUERY: {q}")
             num_nodes = (
-                self.session.query(TermAssociation).distinct(TermAssociation.subject).count()
+                self.session.query(TermAssociation.subject).distinct().count()
             )
         else:
             num_nodes = (
-                self.session.query(EntailedEdge.subject).distinct(EntailedEdge.subject).count()
+                self.session.query(EntailedEdge.subject).distinct().count()
             )
             logging.info(f"Number of nodes in background set={num_nodes}")
             q = self.session.query(EntailedEdge.object, func.count(distinct(EntailedEdge.subject)))
@@ -2669,8 +2669,8 @@ class SqlImplementation(
         text_defn_subq = q(HasTextDefinitionStatement.subject)
         logging.debug(f"Subqueries: {obsoletion_subq} {text_defn_subq}")
         logging.debug("Getting basic counts")
-        ssc.class_count = _filter(ClassNode.id).distinct(ClassNode.id).count()
-        ssc.named_individual_count = _filter(NamedIndividualNode.id).distinct(ClassNode.id).count()
+        ssc.class_count = _filter(ClassNode.id).distinct().count()
+        ssc.named_individual_count = _filter(NamedIndividualNode.id).distinct().count()
         depr_class_query = _filter(ClassNode.id).filter(ClassNode.id.in_(obsoletion_subq))
         ssc.deprecated_class_count = depr_class_query.count()
         logging.debug(f"Calculated basic counts. Classes: {ssc.class_count}")
@@ -2699,7 +2699,7 @@ class SqlImplementation(
         subset_query = _filter(Statements.object, Statements.subject).filter(
             Statements.predicate == IN_SUBSET
         )
-        ssc.subset_count = subset_query.distinct(Statements.object).count()
+        ssc.subset_count = subset_query.distinct().count()
         subset_agg_query = session.query(
             Statements.object, func.count(Statements.subject.distinct())
         )
