@@ -59,6 +59,7 @@ from semsql.sqla.semsql import (  # HasMappingStatement,
     TransitivePropertyNode,
 )
 from sqlalchemy import and_, create_engine, delete, distinct, func, insert, select, text, update
+from sqlalchemy.exc import DatabaseError
 from sqlalchemy.orm import aliased, sessionmaker
 from sssom_schema import Mapping
 
@@ -370,9 +371,18 @@ class SqlImplementation(
                 path = Path(locator.replace("sqlite:///", "")).absolute()
                 if not path.exists():
                     raise FileNotFoundError(f"File does not exist: {path}")
+                if not path.is_file() or path.stat().st_size == 0:
+                    raise ValueError(f"Expected a nonempty SQLite database: {path}")
                 locator = f"sqlite:///{path}"
             logging.info(f"Locator, post-processed: {locator}")
-            self.engine = create_engine(locator)
+            engine = create_engine(locator)
+            try:
+                with engine.connect() as connection:
+                    connection.exec_driver_sql("PRAGMA schema_version")
+            except DatabaseError as exc:
+                engine.dispose()
+                raise ValueError(f"Cannot read SQLite database: {locator}") from exc
+            self.engine = engine
 
             if logging.root.level <= logging.DEBUG:
                 # If oaklib is running at DEBUG level logging; record all queries from sqlachemy on execution.
