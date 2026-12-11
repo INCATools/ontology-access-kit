@@ -921,6 +921,7 @@ class SqlImplementation(
         exclude_blank: bool = True,
         invert: bool = False,
         bypass_index: bool = False,
+        include_has_value: Optional[bool] = None,
     ) -> Iterator[RELATIONSHIP]:
         if invert:
             for s, p, o in self.relationships(
@@ -930,6 +931,7 @@ class SqlImplementation(
                 include_tbox=include_tbox,
                 include_abox=include_abox,
                 include_entailed=include_entailed,
+                include_has_value=include_has_value,
                 exclude_blank=exclude_blank,
             ):
                 yield o, p, s
@@ -937,7 +939,11 @@ class SqlImplementation(
         if subjects is not None:
             # materialize iterators
             subjects = list(subjects)
-        if subjects and not objects and self._relationships_by_subject_index:
+        if (
+            subjects and not objects
+            and self._relationships_by_subject_index
+            and include_has_value is None
+        ):
             # TODO: unify indexes with other implementations
             for s in subjects:
                 for _, p, o in self._relationships_by_subject_index.get(s, []):
@@ -971,6 +977,7 @@ class SqlImplementation(
                     include_entailed=include_entailed,
                     include_dangling=include_dangling,
                     exclude_blank=exclude_blank,
+                    include_has_value=include_has_value,
                 ):
                     yield r
             return
@@ -988,6 +995,7 @@ class SqlImplementation(
                     include_entailed=include_entailed,
                     include_dangling=include_dangling,
                     exclude_blank=exclude_blank,
+                    include_has_value=include_has_value,
                 ):
                     yield r
             return
@@ -1021,10 +1029,13 @@ class SqlImplementation(
                 if exclude_blank and (_is_blank(s) or _is_blank(o)):
                     continue
                 yield s, p, o
+        project_has_value = include_abox if include_has_value is None else include_has_value
+        if project_has_value:
             for s, p, o in self._subclass_of_has_value_relationships(subjects, predicates, objects):
                 if exclude_blank and (_is_blank(s) or _is_blank(o)):
                     continue
                 yield s, p, o
+        if include_abox:
             for s, p, o in self._object_property_assertion_relationships(
                 subjects, predicates, objects
             ):

@@ -477,6 +477,34 @@ The following table outlines some common patterns and whether these are projecte
     I type R value A, I R A, Yes, No
     I Facts: R J, I R J, Yes, No
 
+The table compares what each projection can represent. For example, the SQL
+adapter includes ``A SubClassOf R value B`` in its direct projection, while
+Relation Graph does not include that axiom pattern in its inference
+projection. Turning on entailed relationships therefore does not make the two
+sets of edges equivalent.
+
+With the SQL adapter, ``runoak relationships`` includes class and instance
+relationships by default. ``--no-include-tbox`` excludes the subclass and
+existential class projections, while ``--no-include-abox`` excludes
+individual assertions. By default the ABox switch also controls projected
+``A SubClassOf R value B`` edges. Use ``--include-has-value`` or
+``--no-include-has-value`` with the SQL adapter to control those edges
+independently. To see only has-value edges, pass ``--include-has-value``,
+``--no-include-tbox``, and ``--no-include-abox`` together. Without that
+explicit inclusion, the CLI requires at least one of TBox or ABox.
+
+``--include-entailed`` reads class entailments already stored in the
+database. Individual assertions and has-value edges are still queried
+from their direct sources. These switches affect the returned edges.
+
+The `neo4j2owl mapping <https://github.com/OBASKTools/neo4j2owl/blob/master/README.md#owl-2-el---neo4j-mapping-direct-existentials>`_
+also flattens named subclass relations, simple existentials and object
+has-value restrictions into edges. Its property graph distinguishes class
+and individual nodes and uses namespace-qualified labels as edge types.
+OAK's standard relationship output gives the subject, predicate and
+object as a triple. Consult the source OWL axioms to distinguish patterns
+that produce the same triple.
+
 See `OWLStar <https://github.com/linkml/owlstar>`_ for progress towards a standardization of OWL
 graph projections for property graphs - this also includes proposals for labeling edges with axiom
 types as well as additional semantic information (e.g. cardinality) and annotations.

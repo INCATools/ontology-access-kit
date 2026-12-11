@@ -256,6 +256,31 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
         oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{str(path)}"))
         self.compliance_tester.test_graph_projections(oi)
 
+    def test_has_value_projection_control(self):
+        path = INPUT_DIR / "graph_projection.db"
+        oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{path}"))
+        has_value = ("ex:B", "ex:P", "ex:ITestValue")
+        self.assertIn(has_value, set(oi.relationships()))
+        self.assertIn(has_value, set(oi.relationships(include_tbox=False)))
+        self.assertNotIn(has_value, set(oi.relationships(include_abox=False)))
+        self.assertNotIn(has_value, set(oi.relationships(include_has_value=False)))
+        self.assertIn(("ex:I", "rdf:type", "ex:A"),
+                      set(oi.relationships(include_has_value=False)))
+
+        oi.precompute_lookups()
+        oi.max_items_for_in_clause = 1
+        projection = dict(include_has_value=True, include_tbox=False, include_abox=False)
+        self.assertEqual(
+            {has_value}, set(oi.relationships(subjects=["ex:A", "ex:B"], **projection))
+        )
+        self.assertEqual(
+            {has_value}, set(oi.relationships(objects=["ex:CTestSome", "ex:ITestValue"], **projection))
+        )
+        self.assertEqual(
+            {("ex:ITestValue", "ex:P", "ex:B")},
+            set(oi.relationships(subjects=["ex:ITestValue"], invert=True, **projection)),
+        )
+
     def test_all_nodes(self):
         for curie in self.oi.entities():
             logging.info(curie)
