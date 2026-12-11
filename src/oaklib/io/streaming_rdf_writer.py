@@ -1,3 +1,4 @@
+import atexit
 import logging
 from dataclasses import dataclass, field
 from typing import Type
@@ -23,6 +24,7 @@ class StreamingRdfWriter(StreamingWriter):
     graph: rdflib.Graph = None
     dialect: str = field(default_factory=lambda: "ttl")
     uses_schemaview = True
+    _finished: bool = field(default=False, init=False, repr=False)
 
     def emit_curie(self, curie: CURIE, label=None):
         oi = self.ontology_interface
@@ -45,11 +47,24 @@ class StreamingRdfWriter(StreamingWriter):
             self.graph = rdflib.Graph()
         self.graph.add((rdflib.URIRef(s), rdflib.URIRef(p), o))
 
+    def finish(self):
+        if self._finished:
+            return
+        try:
+            if self.graph is None:
+                logging.warning("No triples found in graph")
+                self.file.write("")
+            else:
+                self.file.write(self.graph.serialize(format=self.dialect))
+            self.file.flush()
+            self._finished = True
+        finally:
+            atexit.unregister(self.close)
+
     def close(self):
-        if self.graph is None:
-            logging.warning("No triples found in graph")
-        else:
-            self.file.write(self.graph.serialize(format=self.dialect))
+        if self._finished or getattr(self.file, "closed", False):
+            return
+        self.finish()
 
     def emit_dict(self, obj: dict, object_type: Type = None):
         if object_type == PrefixDeclaration:
