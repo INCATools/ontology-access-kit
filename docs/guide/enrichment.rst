@@ -81,6 +81,23 @@ Here's a practical example using the Human Phenotype Ontology (HPO) and gene-phe
     runoak -i sqlite:obo:hp -G hpoa_g2p -g hpoa_g2p.tsv enrichment -p i -U normalized-genes.tsv \
         -O csv --autolabel -o results.tsv
 
+For an OMIM disease study set, use the disease-to-phenotype HPO annotations
+(``phenotype.hpoa``, read with ``-G hpoa``). If the study set starts as
+a list of MONDO identifiers in ``mondo-diseases.txt``, use uppercase
+``-M`` (``--maps-to-source``) to normalize the IDs to OMIM:
+
+.. code-block:: bash
+
+    runoak -i sqlite:obo:mondo normalize -M OMIM -O tsv -o normalized-diseases.tsv \
+        .idfile mondo-diseases.txt
+    runoak -i sqlite:obo:hp -G hpoa -g phenotype.hpoa enrichment -p i -U normalized-diseases.tsv
+
+The ``-U`` reader skips an initial ``id`` header and uses the first
+white-space-delimited field on each remaining line. It accepts a file with
+one OMIM CURIE per line or the TSV from ``normalize``, including rows whose
+label is ``None``. The study identifiers must also occur as disease IDs in
+the association file.
+
 To apply redundancy filtering:
 
 .. code-block:: bash
