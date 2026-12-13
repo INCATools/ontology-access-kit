@@ -2171,6 +2171,7 @@ def chains(
                     label_k = f"{k}_label_{i+1}"
                     obj[label_k] = impl.label(getattr(e, k)) or ""
         writer.emit(obj)
+    writer.finish()
 
 
 @main.command()
@@ -2444,6 +2445,7 @@ def prefixes(terms, used_only: bool, output, output_type: str):
         if terms:
             pm = {k: v for k, v in pm.items() if k in terms or v in terms}
         writer.emit_dict(pm, object_type=PrefixDeclaration)
+    writer.finish()
 
 
 @main.command()
@@ -4742,6 +4744,7 @@ def usages(
         curies = list(query_terms_iterator(terms, impl))
     for usage in impl.usages(curies, used_by=used_by, used_by_prefixes=used_by_prefix, **kwargs):
         writer.emit(usage)
+    writer.finish()
 
 
 @main.command()
@@ -4925,6 +4928,7 @@ def associations(
                 kgcl.EdgeCreation(id="x", subject=curie, predicate=pred, object=set_value)
             )
         _apply_changes(impl, changes)
+    writer.finish()
 
 
 @main.command()
@@ -5211,6 +5215,7 @@ def associations_counts(
             {"term": term, "count": count},
             label_fields=["term"],
         )
+    writer.finish()
 
 
 @main.command()
@@ -7040,6 +7045,7 @@ def diff_via_mappings(
         n += 1
     if n == 0:
         raise ValueError("No mappings extracted")
+    writer.finish()
 
 
 @main.command()
