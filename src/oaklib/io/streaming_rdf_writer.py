@@ -25,6 +25,7 @@ class StreamingRdfWriter(StreamingWriter):
     dialect: str = field(default_factory=lambda: "ttl")
     uses_schemaview = True
     _finished: bool = field(default=False, init=False, repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
 
     def emit_curie(self, curie: CURIE, label=None):
         oi = self.ontology_interface
@@ -62,7 +63,13 @@ class StreamingRdfWriter(StreamingWriter):
             atexit.unregister(self.close)
 
     def close(self):
-        if self._finished or getattr(self.file, "closed", False):
+        if self._finished or self._closed:
+            return
+        if getattr(self.file, "closed", False):
+            self._closed = True
+            atexit.unregister(self.close)
+            if self.graph is not None:
+                logging.warning("Output file is already closed; RDF triples could not be written")
             return
         self.finish()
 

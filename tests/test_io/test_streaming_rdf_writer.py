@@ -200,3 +200,38 @@ class TestStreamingRdfWriter(unittest.TestCase):
                 ["-i", str(EXAMPLE_ONTOLOGY_OBO), "search", "nucleus", "-O", "rdf"],
             )
         self.assertNotEqual(0, result.exit_code)
+
+    def test_close_after_file_closed_without_finish_logs_warning_once(self):
+        buf = io.StringIO()
+        writer = StreamingRdfWriter(file=buf)
+        writer.add_triple(
+            "http://purl.obolibrary.org/obo/GO_0005634",
+            str(RDFS.label),
+            rdflib.Literal("nucleus"),
+        )
+        buf.close()
+        with self.assertLogs(level="WARNING") as cm:
+            writer.close()
+            writer.close()
+        warning_msgs = [msg for msg in cm.output if "already closed" in msg]
+        self.assertEqual(1, len(warning_msgs))
+
+    def test_close_after_file_closed_with_empty_graph_is_silent(self):
+        buf = io.StringIO()
+        writer = StreamingRdfWriter(file=buf)
+        buf.close()
+        with self.assertNoLogs(level="WARNING"):
+            writer.close()
+
+    def test_finish_after_close_on_closed_file_raises_value_error(self):
+        buf = io.StringIO()
+        writer = StreamingRdfWriter(file=buf)
+        writer.add_triple(
+            "http://purl.obolibrary.org/obo/GO_0005634",
+            str(RDFS.label),
+            rdflib.Literal("nucleus"),
+        )
+        buf.close()
+        writer.close()
+        with self.assertRaises(ValueError):
+            writer.finish()
