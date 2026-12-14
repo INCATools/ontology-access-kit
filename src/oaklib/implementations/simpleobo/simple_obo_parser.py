@@ -155,7 +155,8 @@ class Comment(ValueComponent):
     value: str
 
     def order(self) -> Tuple:
-        return (0,)
+        # Empty tuple sorts before non-empty tuples without mixing int and str.
+        return ()
 
 
 @dataclass
