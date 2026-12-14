@@ -20,8 +20,11 @@ from oaklib.implementations.simpleobo.simple_obo_implementation import (
 )
 from oaklib.implementations.simpleobo.simple_obo_parser import (
     TAG_DEF,
+    TAG_IS_A,
     TAG_SYNONYM,
+    TAG_XREF,
     QuotedText,
+    Structure,
     TagValue,
     XrefList,
 )
@@ -590,3 +593,19 @@ class TestSimpleOboImplementation(unittest.TestCase):
 
     def test_simple_subproperty_of_chains(self):
         self.compliance_tester.test_simple_subproperty_of_chains(self.oi)
+
+    def test_normalize_order_comment_vs_other_modifiers(self):
+        """Sorting tag values mixing comments with other components must not fail."""
+        tv_plain = TagValue(TAG_IS_A, "GO:0110165")
+        tv_comment = TagValue(TAG_IS_A, "GO:0110165 ! ~cellular_anatomical_entity")
+        tv_qual = TagValue(TAG_IS_A, 'GO:0110165 {source="PMID:1"}')
+        stanza = Structure(tag_values=[tv_qual, tv_comment, tv_plain])
+        stanza.normalize_order()
+        self.assertEqual([tv_plain, tv_comment, tv_qual], stanza.tag_values)
+
+        xref_plain = TagValue(TAG_XREF, "UMLS:C0001")
+        xref_comment = TagValue(TAG_XREF, "UMLS:C0001 ! note")
+        xref_desc = TagValue(TAG_XREF, 'UMLS:C0001 "cell"')
+        xref_stanza = Structure(tag_values=[xref_desc, xref_comment, xref_plain])
+        xref_stanza.normalize_order()
+        self.assertEqual([xref_plain, xref_comment, xref_desc], xref_stanza.tag_values)
