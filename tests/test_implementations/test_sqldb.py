@@ -2,6 +2,7 @@ import logging
 import os
 import shutil
 import unittest
+from collections import Counter
 from unittest.mock import patch
 
 import requests
@@ -9,7 +10,7 @@ from kgcl_schema.datamodel import kgcl
 from linkml_runtime.dumpers import yaml_dumper
 from linkml_runtime.loaders import yaml_loader
 from semsql.sqla.semsql import Statements
-from sqlalchemy import delete
+from sqlalchemy import create_engine, delete
 
 from oaklib import BasicOntologyInterface, get_adapter
 from oaklib.conf import CONF_DIR_PATH
@@ -145,6 +146,73 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
     def test_relationships(self):
         oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{str(DB)}"))
         self.compliance_tester.test_relationships(oi, ignore_annotation_edges=False)
+
+    def test_precompute_lookups_twice_preserves_relationships(self):
+        oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{DB}"))
+        subjects = ["GO:0005634"]
+        before = Counter(oi.relationships(subjects=subjects))
+        self.assertEqual(2, before.total())
+
+        oi.precompute_lookups()
+        first = Counter(oi.relationships(subjects=subjects))
+        oi.precompute_lookups()
+        second = Counter(oi.relationships(subjects=subjects))
+
+        self.assertEqual(before, first)
+        self.assertEqual(first, second)
+
+    def test_precompute_lookups_preserves_duplicate_database_rows(self):
+        relationship = ("ex:duplicate", "RO:0002160", "ex:target")
+        engine = create_engine("sqlite:///:memory:")
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE edge (subject TEXT, predicate TEXT, object TEXT)"
+            )
+            connection.exec_driver_sql(
+                "CREATE TABLE statements (subject TEXT, predicate TEXT, object TEXT)"
+            )
+            connection.exec_driver_sql("CREATE TABLE object_property_node (id TEXT)")
+            connection.exec_driver_sql(
+                "INSERT INTO object_property_node (id) VALUES (?)", (relationship[1],)
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO statements (subject, predicate, object) VALUES (?, ?, ?)",
+                [relationship, relationship],
+            )
+
+        oi = SqlImplementation(OntologyResource(slug="sqlite:///:memory:"), engine=engine)
+        try:
+            expected = Counter({relationship: 2})
+            for _ in range(2):
+                oi.precompute_lookups()
+                self.assertEqual(expected, Counter(oi.relationships(subjects=[relationship[0]])))
+        finally:
+            oi.session.close()
+            engine.dispose()
+
+    def test_precompute_lookups_failure_preserves_existing_index(self):
+        oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{DB}"))
+        oi.precompute_lookups()
+        existing_index = oi._relationships_by_subject_index
+        subjects = ["GO:0005634"]
+        before = Counter(oi.relationships(subjects=subjects))
+        original_query = oi.session.query
+        query_count = 0
+
+        def fail_on_third_query(*args, **kwargs):
+            nonlocal query_count
+            query_count += 1
+            if query_count == 3:
+                raise RuntimeError("forced query failure")
+            return original_query(*args, **kwargs)
+
+        with patch.object(oi.session, "query", side_effect=fail_on_third_query):
+            with self.assertRaisesRegex(RuntimeError, "forced query failure"):
+                oi.precompute_lookups()
+
+        self.assertEqual(3, query_count)
+        self.assertIs(existing_index, oi._relationships_by_subject_index)
+        self.assertEqual(before, Counter(oi.relationships(subjects=subjects)))
 
     def test_entailed_relationships(self):
         oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{str(DB)}"))

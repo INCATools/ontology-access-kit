@@ -882,8 +882,7 @@ class SqlImplementation(
         self.precompute_lookups()
 
     def precompute_lookups(self) -> None:
-        if self._relationships_by_subject_index is None:
-            self._relationships_by_subject_index = {}
+        index: Dict[CURIE, List[RELATIONSHIP]] = {}
         logging.info("Precomputing lookups")
 
         def add(row):
@@ -892,9 +891,9 @@ class SqlImplementation(
                 logging.warning(f"Bad row: {row}")
                 return
             s = row.subject
-            if s not in self._relationships_by_subject_index:
-                self._relationships_by_subject_index[s] = []
-            self._relationships_by_subject_index[s].append((s, row.predicate, row.object))
+            if s not in index:
+                index[s] = []
+            index[s].append((s, row.predicate, row.object))
 
         q = self.session.query(Edge.subject, Edge.predicate, Edge.object)
         for row in q:
@@ -908,6 +907,7 @@ class SqlImplementation(
         q = q.filter(Statements.predicate.in_(op_subq))
         for row in q:
             add(row)
+        self._relationships_by_subject_index = index
 
     def relationships(
         self,
