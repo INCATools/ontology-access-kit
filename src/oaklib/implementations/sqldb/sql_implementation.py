@@ -931,21 +931,28 @@ class SqlImplementation(
                 include_abox=include_abox,
                 include_entailed=include_entailed,
                 exclude_blank=exclude_blank,
+                bypass_index=bypass_index,
             ):
                 yield o, p, s
             return
         if subjects is not None:
             # materialize iterators
             subjects = list(subjects)
-        if subjects and not objects and self._relationships_by_subject_index:
+        if (
+            subjects
+            and not objects
+            and include_tbox
+            and include_abox
+            and not include_entailed
+            and not bypass_index
+            and self._relationships_by_subject_index
+        ):
             # TODO: unify indexes with other implementations
             for s in subjects:
                 for _, p, o in self._relationships_by_subject_index.get(s, []):
                     if not o:
                         raise ValueError(f"No object for {s} {p}")
                     if predicates and p not in predicates:
-                        continue
-                    if not include_abox and p == RDF_TYPE:
                         continue
                     if self.exclude_owl_top_and_bottom and o == OWL_THING:
                         continue
@@ -971,6 +978,7 @@ class SqlImplementation(
                     include_entailed=include_entailed,
                     include_dangling=include_dangling,
                     exclude_blank=exclude_blank,
+                    bypass_index=bypass_index,
                 ):
                     yield r
             return
@@ -988,6 +996,7 @@ class SqlImplementation(
                     include_entailed=include_entailed,
                     include_dangling=include_dangling,
                     exclude_blank=exclude_blank,
+                    bypass_index=bypass_index,
                 ):
                     yield r
             return

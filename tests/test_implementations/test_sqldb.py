@@ -1,7 +1,9 @@
 import logging
 import os
 import shutil
+import sqlite3
 import unittest
+from collections import Counter
 from unittest.mock import patch
 
 import requests
@@ -9,7 +11,7 @@ from kgcl_schema.datamodel import kgcl
 from linkml_runtime.dumpers import yaml_dumper
 from linkml_runtime.loaders import yaml_loader
 from semsql.sqla.semsql import Statements
-from sqlalchemy import delete
+from sqlalchemy import create_engine, delete
 
 from oaklib import BasicOntologyInterface, get_adapter
 from oaklib.conf import CONF_DIR_PATH
@@ -66,6 +68,14 @@ VALIDATION_REPORT_OUT = OUTPUT_DIR / "validation-results.tsv"
 
 class TestSqlDatabaseImplementation(unittest.TestCase):
     """Implementation tests for SqlDatabase adapter."""
+
+    def _read_only_implementation(self, db_path):
+        db_uri = f"{db_path.as_uri()}?mode=ro"
+        engine = create_engine("sqlite://", creator=lambda: sqlite3.connect(db_uri, uri=True))
+        oi = SqlImplementation(OntologyResource(slug=str(db_path)), engine=engine)
+        self.addCleanup(oi.engine.dispose)
+        self.addCleanup(oi.session.close)
+        return oi
 
     def setUp(self) -> None:
         oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{str(DB)}"))
@@ -149,6 +159,45 @@ class TestSqlDatabaseImplementation(unittest.TestCase):
     def test_entailed_relationships(self):
         oi = SqlImplementation(OntologyResource(slug=f"sqlite:///{str(DB)}"))
         self.compliance_tester.test_entailed_relationships(oi)
+
+    def test_relationships_filters_after_precompute_lookups(self):
+        cases = [
+            ("default", {}),
+            ("predicates", {"predicates": [IS_A, RDF_TYPE]}),
+            ("no tbox", {"include_tbox": False}),
+            ("no abox", {"include_abox": False}),
+            ("neither box", {"include_tbox": False, "include_abox": False}),
+            ("entailed", {"include_entailed": True}),
+            ("bypass index", {"bypass_index": True}),
+        ]
+        for db_path, subject in [(DB, "GO:0005634"), (INST_DB, "ex:i1")]:
+            oi = self._read_only_implementation(db_path)
+            before = {
+                name: Counter(oi.relationships(subjects=[subject], **options))
+                for name, options in cases
+            }
+            self.assertTrue(before["default"])
+            oi.precompute_lookups()
+            self.assertIn(subject, oi._relationships_by_subject_index)
+            for name, options in cases:
+                with self.subTest(database=db_path.name, case=name):
+                    after = Counter(oi.relationships(subjects=[subject], **options))
+                    self.assertEqual(before[name], after)
+            if db_path == INST_DB:
+                self.assertNotIn(("ex:i1", "ex:p", "ex:j"), before["no abox"])
+
+    def test_relationships_default_uses_precomputed_index(self):
+        for db_path, subject in [(DB, "GO:0005634"), (INST_DB, "ex:i1")]:
+            with self.subTest(database=db_path.name):
+                oi = self._read_only_implementation(db_path)
+                oi.precompute_lookups()
+                with patch.object(oi, "_tbox_relationships", wraps=oi._tbox_relationships) as tbox:
+                    self.assertTrue(list(oi.relationships(subjects=[subject])))
+                    tbox.assert_not_called()
+                    list(oi.relationships(subjects=[subject], bypass_index=True))
+                    tbox.assert_called_once()
+                    list(oi.relationships(objects=[subject], invert=True, bypass_index=True))
+                    self.assertEqual(2, tbox.call_count)
 
     def test_relationships_chunking(self):
         """
