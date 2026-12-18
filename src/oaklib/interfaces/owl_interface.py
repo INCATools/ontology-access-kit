@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Iterable, List, Optional, Tuple, Type, TypeAlias, Union
 
-from pyhornedowl import PyIndexedOntology, model
+from pyhornedowl import Ontology as HornedOntology
+from pyhornedowl import model
 from pyhornedowl.model import (
     IRI,
     AnnotatedComponent,
@@ -43,7 +44,7 @@ from oaklib.interfaces.basic_ontology_interface import BasicOntologyInterface
 from oaklib.types import CURIE
 
 Axiom: TypeAlias = Component
-Ontology: TypeAlias = PyIndexedOntology
+Ontology: TypeAlias = HornedOntology
 LITERAL_TYPES = (SimpleLiteral, DatatypeLiteral, LanguageLiteral)
 
 
@@ -197,9 +198,11 @@ class OwlInterface(BasicOntologyInterface, ABC):
         """
         for axiom in self.axioms(reasoner=reasoner):
             if isinstance(axiom, SubClassOf):
-                if subclass is not None and not self._entity_matches(axiom.sub, subclass):
+                if subclass is not None and not self._entity_matches(axiom.sub_class, subclass):
                     continue
-                if superclass is not None and not self._entity_matches(axiom.sup, superclass):
+                if superclass is not None and not self._entity_matches(
+                    axiom.super_class, superclass
+                ):
                     continue
                 yield axiom
 
@@ -260,9 +263,11 @@ class OwlInterface(BasicOntologyInterface, ABC):
             if isinstance(axiom, AnnotationAssertion):
                 if subject is not None and not self._entity_matches(axiom.subject, subject):
                     continue
-                if property is not None and not self._entity_matches(axiom.ann.ap, property):
+                if property is not None and not self._entity_matches(
+                    axiom.annotation.property, property
+                ):
                     continue
-                if value is not None and not self._entity_matches(axiom.ann.av, value):
+                if value is not None and not self._entity_matches(axiom.annotation.value, value):
                     continue
                 yield axiom
 
@@ -277,7 +282,7 @@ class OwlInterface(BasicOntologyInterface, ABC):
         """
         for axiom in self.axioms():
             if isinstance(axiom, DisjointClasses):
-                for c1, c2 in itertools.combinations(axiom.first, 2):
+                for c1, c2 in itertools.combinations(axiom.class_expressions, 2):
                     if not subjects or (c1 in subjects or c2 in subjects):
                         yield c1, c2
 
@@ -336,9 +341,9 @@ class OwlInterface(BasicOntologyInterface, ABC):
     def _entity_iri(entity: Any) -> Optional[IRI]:
         if isinstance(entity, IRI):
             return entity
-        first = getattr(entity, "first", None)
-        if isinstance(first, IRI):
-            return first
+        iri = getattr(entity, "iri", None)
+        if isinstance(iri, IRI):
+            return iri
         return None
 
     @staticmethod
@@ -386,10 +391,10 @@ class OwlInterface(BasicOntologyInterface, ABC):
         :return: entity IRI iterator
         """
         if isinstance(axiom, SubClassOf):
-            for e in self._expression_is_about(axiom.sub):
+            for e in self._expression_is_about(axiom.sub_class):
                 yield e
         elif isinstance(axiom, EquivalentClasses):
-            for x in axiom.first:
+            for x in axiom.class_expressions:
                 for e in self._expression_is_about(x):
                     yield e
         else:
@@ -404,12 +409,12 @@ class OwlInterface(BasicOntologyInterface, ABC):
         :return: entity IRI iterator
         """
         if isinstance(axiom, SubClassOf):
-            for e in self._expression_references(axiom.sub):
+            for e in self._expression_references(axiom.sub_class):
                 yield e
-            for e in self._expression_references(axiom.sup):
+            for e in self._expression_references(axiom.super_class):
                 yield e
         elif isinstance(axiom, EquivalentClasses) or isinstance(axiom, DisjointClasses):
-            for x in axiom.first:
+            for x in axiom.class_expressions:
                 for e in self._expression_references(x):
                     yield e
         else:
@@ -422,13 +427,13 @@ class OwlInterface(BasicOntologyInterface, ABC):
         if iri is not None:
             yield iri
         elif isinstance(ex, ObjectIntersectionOf) or isinstance(ex, ObjectUnionOf):
-            for x in ex.first:
+            for x in ex.operands:
                 for r in self._expression_references(x):
                     yield r
         elif isinstance(ex, ObjectSomeValuesFrom) or isinstance(ex, ObjectAllValuesFrom):
-            for x in self._expression_references(ex.ope):
+            for x in self._expression_references(ex.object_property_expression):
                 yield x
-            for x in self._expression_references(ex.bce):
+            for x in self._expression_references(ex.class_expression):
                 yield x
 
     def _expression_is_about(self, ex: ClassExpression) -> Iterable[IRI]:
@@ -469,7 +474,7 @@ class OwlInterface(BasicOntologyInterface, ABC):
         pcs = tuple([pc[0] for pc in pc_tuples])
         for axiom in self.axioms():
             if isinstance(axiom, pcs):
-                iri = self._entity_iri(axiom.first)
+                iri = self._entity_iri(axiom.object_property_expression)
                 if iri is None:
                     continue
                 for pc, pc_curie in pc_tuples:
@@ -493,7 +498,7 @@ class OwlInterface(BasicOntologyInterface, ABC):
         """
         for axiom in self.axioms():
             if isinstance(axiom, TransitiveObjectProperty):
-                iri = self._entity_iri(axiom.first)
+                iri = self._entity_iri(axiom.object_property_expression)
                 if iri is not None:
                     yield self.entity_iri_to_curie(iri)
 
@@ -514,11 +519,11 @@ class OwlInterface(BasicOntologyInterface, ABC):
            chains = list(oi.simple_subproperty_of_chains())
         """
         for axiom in self.axioms():
-            if isinstance(axiom, SubObjectPropertyOf) and isinstance(axiom.sub, list):
-                super_iri = self._entity_iri(axiom.sup)
+            if isinstance(axiom, SubObjectPropertyOf) and isinstance(axiom.sub_property, list):
+                super_iri = self._entity_iri(axiom.super_property)
                 if super_iri is None:
                     continue
-                chain_iris = [self._entity_iri(p) for p in axiom.sub]
+                chain_iris = [self._entity_iri(p) for p in axiom.sub_property]
                 if all(iri is not None for iri in chain_iris):
                     chain = [self.entity_iri_to_curie(iri) for iri in chain_iris]
                     yield self.entity_iri_to_curie(super_iri), chain

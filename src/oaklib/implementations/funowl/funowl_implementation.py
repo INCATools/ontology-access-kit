@@ -160,7 +160,7 @@ class FunOwlImplementation(
     object model.
     """
 
-    ontology_document: Optional[pyhornedowl.PyIndexedOntology] = None
+    ontology_document: Optional[pyhornedowl.Ontology] = None
     _direct_relationship_cache: Optional[List[ProjectedRelationship]] = field(
         default=None, init=False, repr=False
     )
@@ -191,7 +191,7 @@ class FunOwlImplementation(
         local_path = None if resource is None else resource.local_path
         if self.ontology_document is None:
             if local_path is None:
-                doc = pyhornedowl.PyIndexedOntology()
+                doc = pyhornedowl.Ontology()
             else:
                 local_path = Path(local_path)
                 logger.info("Loading %s into py-horned-owl", local_path)
@@ -279,10 +279,10 @@ class FunOwlImplementation(
         return prefix_map
 
     @property
-    def _ontology(self) -> pyhornedowl.PyIndexedOntology:
+    def _ontology(self) -> pyhornedowl.Ontology:
         return self.ontology_document
 
-    def owl_ontology(self) -> pyhornedowl.PyIndexedOntology:
+    def owl_ontology(self) -> pyhornedowl.Ontology:
         return self._ontology
 
     def _invalidate_caches(self) -> None:
@@ -316,7 +316,7 @@ class FunOwlImplementation(
 
     def curie_to_class(self, curie: CURIE):
         self._sync_prefix_mapping(curie)
-        return self._ontology.clazz(self.curie_to_uri(curie))
+        return self._ontology.class_(self.curie_to_uri(curie))
 
     def curie_to_object_property(self, curie: CURIE):
         self._sync_prefix_mapping(curie)
@@ -365,10 +365,11 @@ class FunOwlImplementation(
             values = self._ontology.get_annotations(subject_iri, property_iri)
         except TypeError:
             return None
-        if values:
-            if len(values) > 1:
-                logger.warning("Multiple values for %s %s = %s", curie, property, values)
-            return values[0]
+        strings = [v for v in (self._annotation_value(value) for value in values) if v is not None]
+        if strings:
+            if len(strings) > 1:
+                logger.warning("Multiple values for %s %s = %s", curie, property, strings)
+            return strings[0]
         return None
 
     def definition(self, curie: CURIE, lang: Optional[LANGUAGE_TAG] = None) -> Optional[str]:
@@ -384,12 +385,12 @@ class FunOwlImplementation(
                 component = axiom.component
                 for declaration_type, owl_type in DECLARATION_TO_OWL_TYPE.items():
                     if isinstance(component, declaration_type):
-                        curie = self._named_curie(component.first)
+                        curie = self._named_curie(component.entity)
                         if curie is not None:
                             type_map[curie].add(owl_type)
                         break
                 if isinstance(component, TransitiveObjectProperty):
-                    curie = self._named_curie(component.first)
+                    curie = self._named_curie(component.object_property_expression)
                     if curie is not None:
                         type_map[curie].add(OWL_OBJECT_PROPERTY)
                         type_map[curie].add(OWL_TRANSITIVE_PROPERTY)
@@ -404,7 +405,7 @@ class FunOwlImplementation(
             component = axiom.component
             if not isinstance(component, DECLARATION_TYPES):
                 continue
-            curie = self._named_curie(component.first)
+            curie = self._named_curie(component.entity)
             if curie is None or curie in seen:
                 continue
             seen.add(curie)
@@ -428,8 +429,8 @@ class FunOwlImplementation(
         if curie not in self._metadata_map_cache:
             metadata_map: Dict[PRED_CURIE, List[str]] = defaultdict(list)
             for axiom in self.annotation_assertion_axioms(subject=curie):
-                predicate = self._named_curie(axiom.ann.ap)
-                value = self._annotation_value(axiom.ann.av)
+                predicate = self._named_curie(axiom.annotation.property)
+                value = self._annotation_value(axiom.annotation.value)
                 if predicate is None or value is None:
                     continue
                 metadata_map[predicate].append(value)
@@ -618,7 +619,7 @@ class FunOwlImplementation(
         for axiom in self.axioms():
             if not isinstance(axiom, EquivalentClasses):
                 continue
-            expressions = list(axiom.first)
+            expressions = list(axiom.class_expressions)
             if len(expressions) != 2:
                 continue
             defined_class = None
@@ -635,14 +636,14 @@ class FunOwlImplementation(
                 continue
             ldef = obograph.LogicalDefinitionAxiom(definedClassId=defined_class)
             valid = True
-            for expression in intersection.first:
+            for expression in intersection.operands:
                 genus = self._named_curie(expression)
                 if genus is not None:
                     cast(List[CURIE], ldef.genusIds).append(genus)
                     continue
                 if isinstance(expression, ObjectSomeValuesFrom):
-                    predicate = self._named_curie(expression.ope)
-                    filler = self._named_curie(expression.bce)
+                    predicate = self._named_curie(expression.object_property_expression)
+                    filler = self._named_curie(expression.class_expression)
                     if predicate is None or filler is None:
                         valid = False
                         break
@@ -669,27 +670,28 @@ class FunOwlImplementation(
 
     def _project_axiom_relationships(self, axiom: Component) -> Iterator[ProjectedRelationship]:
         if isinstance(axiom, SubClassOf):
-            subject = self._named_curie(axiom.sub)
+            subject = self._named_curie(axiom.sub_class)
             if subject is None:
                 return
-            object_curie = self._named_curie(axiom.sup)
+            super_class = axiom.super_class
+            object_curie = self._named_curie(super_class)
             if object_curie is not None:
                 yield ProjectedRelationship(subject, IS_A, object_curie, "tbox")
                 return
-            if isinstance(axiom.sup, ObjectSomeValuesFrom):
-                predicate = self._named_curie(axiom.sup.ope)
-                object_curie = self._named_curie(axiom.sup.bce)
+            if isinstance(super_class, ObjectSomeValuesFrom):
+                predicate = self._named_curie(super_class.object_property_expression)
+                object_curie = self._named_curie(super_class.class_expression)
                 if predicate is not None and object_curie is not None:
                     yield ProjectedRelationship(subject, predicate, object_curie, "tbox")
                 return
-            if isinstance(axiom.sup, ObjectHasValue):
-                predicate = self._named_curie(axiom.sup.ope)
-                object_curie = self._named_curie(axiom.sup.i)
+            if isinstance(super_class, ObjectHasValue):
+                predicate = self._named_curie(super_class.object_property_expression)
+                object_curie = self._named_curie(super_class.individual)
                 if predicate is not None and object_curie is not None:
                     yield ProjectedRelationship(subject, predicate, object_curie, "abox")
                 return
         if isinstance(axiom, EquivalentClasses):
-            expressions = [self._named_curie(expression) for expression in axiom.first]
+            expressions = [self._named_curie(expression) for expression in axiom.class_expressions]
             if len(expressions) == 2 and all(expression is not None for expression in expressions):
                 left = cast(CURIE, expressions[0])
                 right = cast(CURIE, expressions[1])
@@ -697,20 +699,20 @@ class FunOwlImplementation(
                 yield ProjectedRelationship(right, EQUIVALENT_CLASS, left, "tbox")
             return
         if isinstance(axiom, SubObjectPropertyOf):
-            subject = self._named_curie(axiom.sub)
-            object_curie = self._named_curie(axiom.sup)
+            subject = self._named_curie(axiom.sub_property)
+            object_curie = self._named_curie(axiom.super_property)
             if subject is not None and object_curie is not None:
                 yield ProjectedRelationship(subject, SUBPROPERTY_OF, object_curie, "tbox")
             return
         if isinstance(axiom, ObjectPropertyDomain):
-            subject = self._named_curie(axiom.ope)
-            object_curie = self._named_curie(axiom.ce)
+            subject = self._named_curie(axiom.object_property_expression)
+            object_curie = self._named_curie(axiom.class_expression)
             if subject is not None and object_curie is not None:
                 yield ProjectedRelationship(subject, RDFS_DOMAIN, object_curie, "tbox")
             return
         if isinstance(axiom, ObjectPropertyRange):
-            subject = self._named_curie(axiom.ope)
-            object_curie = self._named_curie(axiom.ce)
+            subject = self._named_curie(axiom.object_property_expression)
+            object_curie = self._named_curie(axiom.class_expression)
             if subject is not None and object_curie is not None:
                 yield ProjectedRelationship(subject, RDFS_RANGE, object_curie, "tbox")
             return
@@ -722,22 +724,23 @@ class FunOwlImplementation(
                 yield ProjectedRelationship(second, INVERSE_OF, first, "tbox")
             return
         if isinstance(axiom, ClassAssertion):
-            subject = self._named_curie(axiom.i)
+            subject = self._named_curie(axiom.individual)
             if subject is None:
                 return
-            object_curie = self._named_curie(axiom.ce)
+            class_expression = axiom.class_expression
+            object_curie = self._named_curie(class_expression)
             if object_curie is not None:
                 yield ProjectedRelationship(subject, RDF_TYPE, object_curie, "abox")
                 return
-            if isinstance(axiom.ce, ObjectHasValue):
-                predicate = self._named_curie(axiom.ce.ope)
-                object_curie = self._named_curie(axiom.ce.i)
+            if isinstance(class_expression, ObjectHasValue):
+                predicate = self._named_curie(class_expression.object_property_expression)
+                object_curie = self._named_curie(class_expression.individual)
                 if predicate is not None and object_curie is not None:
                     yield ProjectedRelationship(subject, predicate, object_curie, "abox")
             return
         if isinstance(axiom, ObjectPropertyAssertion):
             subject = self._named_curie(axiom.source)
-            predicate = self._named_curie(axiom.ope)
+            predicate = self._named_curie(axiom.object_property_expression)
             object_curie = self._named_curie(axiom.target)
             if subject is not None and predicate is not None and object_curie is not None:
                 yield ProjectedRelationship(subject, predicate, object_curie, "abox")
@@ -1110,15 +1113,12 @@ class FunOwlImplementation(
         for relationship in self._entailed_relationships():
             yield relationship.as_tuple()
 
-    def _add_axiom(self, axiom: Component) -> None:
-        if isinstance(axiom, AnnotatedComponent):
-            self._ontology.add_axiom(axiom.component, set(axiom.ann))
-        else:
-            self._ontology.add_axiom(axiom)
+    def _add_axiom(self, axiom: Union[Component, AnnotatedComponent]) -> None:
+        self._ontology.add_axiom(axiom)
 
     def set_axioms(self, axioms: List[Component]) -> None:
         for axiom in list(self._ontology.get_axioms()):
-            self._ontology.remove_axiom(axiom.component)
+            self._ontology.remove_axiom(axiom)
         for axiom in axioms:
             self._add_axiom(axiom)
         self._invalidate_caches()
@@ -1149,7 +1149,7 @@ class FunOwlImplementation(
 
     def _set_annotation_predicate_value(self, subject: CURIE, property: CURIE, value: Any):
         for axiom in list(self.annotation_assertion_axioms(subject, property)):
-            self._ontology.remove_axiom(axiom)
+            self._ontology.remove_axiom(axiom, ignore_annotations=True)
         self._ontology.add_axiom(
             AnnotationAssertion(
                 self.curie_to_entity_iri(subject),

@@ -15,7 +15,7 @@ class StreamingOwlFunctionalWriter(StreamingWriter):
     A writer that emits one axiom at a time in OWL
     """
 
-    ontology_document: pyhornedowl.PyIndexedOntology = None
+    ontology_document: pyhornedowl.Ontology = None
     dialect: str = field(default_factory=lambda: "ttl")
 
     def emit_curie(self, curie: CURIE, label=None):

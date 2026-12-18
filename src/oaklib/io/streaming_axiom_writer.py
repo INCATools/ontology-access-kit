@@ -3,7 +3,6 @@ from typing import Any
 
 import pyhornedowl
 import rdflib
-from pyhornedowl.model import AnnotatedComponent
 
 from oaklib.io.streaming_writer import StreamingWriter
 
@@ -23,11 +22,8 @@ class StreamingAxiomWriter(StreamingWriter):
             self.file.write("\n")
             return
 
-        ontology = pyhornedowl.PyIndexedOntology()
-        if isinstance(obj, AnnotatedComponent):
-            ontology.add_axiom(obj.component, set(obj.ann))
-        else:
-            ontology.add_axiom(obj)
+        ontology = pyhornedowl.Ontology()
+        ontology.add_axiom(obj)
 
         if self.syntax in {"ttl", "turtle"}:
             rdfxml = ontology.save_to_string("owl")
