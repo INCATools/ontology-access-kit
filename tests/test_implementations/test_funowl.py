@@ -98,7 +98,7 @@ class TestFunOwlImplementation(unittest.TestCase):
         for ax in nucleus_axioms:
             if isinstance(ax, SubClassOf):
                 n_subclass += 1
-                self.assertEqual(NUCLEUS, oi.entity_iri_to_curie(ax.sub.first))
+                self.assertEqual(NUCLEUS, oi.entity_iri_to_curie(ax.sub_class.iri))
         self.assertEqual(n_subclass, 3)
         self.assertGreater(len(nucleus_axioms), 2)
         nucleus_ref_axioms = list(oi.filter_axioms(AxiomFilter(references=NUCLEUS)))
