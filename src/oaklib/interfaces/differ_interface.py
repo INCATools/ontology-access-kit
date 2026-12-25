@@ -357,6 +357,7 @@ class DifferInterface(BasicOntologyInterface, ABC):
         self,
         other_ontology: BasicOntologyInterface,
         configuration: DiffConfiguration = None,
+        group_by_other: bool = False,
     ) -> Dict[str, Any]:
         """
         Provides high level summary of differences.
@@ -372,9 +373,11 @@ class DifferInterface(BasicOntologyInterface, ABC):
 
         :param other_ontology:
         :param configuration:
+        :param group_by_other: look up the grouping property in other_ontology first
         :return:
         """
         summary = {}
+        sources = [other_ontology, self] if group_by_other else [self, other_ontology]
         bins = {
             "All_Obsoletion": [
                 kgcl.NodeObsoletion.__name__,
@@ -397,9 +400,9 @@ class DifferInterface(BasicOntologyInterface, ABC):
                 about = None
             partition = RESIDUAL_KEY
             if about and configuration and configuration.group_by_property:
-                md = self.entity_metadata_map(about)
+                md = sources[0].entity_metadata_map(about)
                 if not md or configuration.group_by_property not in md:
-                    md = other_ontology.entity_metadata_map(about)
+                    md = sources[1].entity_metadata_map(about)
                 if configuration.group_by_property in md:
                     v = md[configuration.group_by_property]
                     if len(v) == 1:
