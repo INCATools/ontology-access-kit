@@ -16,13 +16,14 @@ class HpoaAssociationParser(XafAssociationParser):
 
     subject_column: ColumnReference = field(default_factory=lambda: ColumnReference(0))
     subject_label_column: ColumnReference = field(default_factory=lambda: ColumnReference(1))
-    predicate_column: ColumnReference = None
+    # the qualifier column is either empty or NOT; the base parser turns NOT into negation
+    predicate_column: ColumnReference = field(default_factory=lambda: ColumnReference(2))
     object_column: ColumnReference = field(default_factory=lambda: ColumnReference(3))
 
     def post_process(
         self, association: Association
     ) -> List[Union[Association, NegatedAssociation]]:
-        if association.predicate and "not" in association.predicate.lower():
-            # in future this may return a NegatedAssociation
-            return [NegatedAssociation(**association.__dict__)]
+        # phenotype.hpoa has a column header line that is not marked as a comment
+        if association.subject == "database_id":
+            return []
         return super().post_process(association)
