@@ -1834,6 +1834,19 @@ class TestCommandLineInterface(unittest.TestCase):
                     obj = yaml.safe_load(file)
                     test(obj)
 
+    def test_statistics_compare_with_direction(self):
+        """Changes are reported from the --compare-with ontology to the input."""
+        old = INPUT_DIR / "go-nucleus.obo"
+        new = INPUT_DIR / "go-nucleus-modified.obo"
+        out_path = str(OUTPUT_DIR / "statistics-compare.yaml")
+        expected = get_adapter(f"simpleobo:{old}").diff_summary(get_adapter(f"simpleobo:{new}"))
+        args = ["-i", f"simpleobo:{new}", "statistics", "--compare-with", f"simpleobo:{old}"]
+        result = self.runner.invoke(main, args + ["-o", out_path])
+        self.assertEqual(0, result.exit_code, result.output)
+        with open(out_path) as file:
+            change_summary = yaml.safe_load(file)["change_summary"]
+        self.assertEqual(expected["__RESIDUAL__"], change_summary)
+
     # ANNOTATE
     def test_annotate_file(self):
         outfile = f"{OUTPUT_DIR}/matcher-test-annotate-file.txt"

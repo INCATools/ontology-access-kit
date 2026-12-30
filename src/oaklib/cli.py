@@ -973,7 +973,8 @@ def statistics(
 
     You can optionally combine the ontology statistics with a change
     summary relative to another ontology, using the ``--compare-with``
-    option.
+    option. The changes are counted from the ``--compare-with`` ontology
+    to the input ontology.
 
     Example:
 
@@ -1016,8 +1017,11 @@ def statistics(
         if not isinstance(impl, DifferInterface):
             raise NotImplementedError(f"Cannot execute this using {impl} of type {type(impl)}")
         other = get_adapter(compare_with)
-        logging.info(f"Comparing {impl} with {other} using {diff_config}")
-        diff_stats = impl.diff_summary(other, configuration=diff_config)
+        if not isinstance(other, DifferInterface):
+            raise NotImplementedError(f"Cannot execute this using {other} of type {type(other)}")
+        logging.info(f"Comparing {other} with {impl} using {diff_config}")
+        # changes go from the compare-with ontology to the input, grouped as in the input
+        diff_stats = other.diff_summary(impl, configuration=diff_config, group_by_other=True)
     if not branches and not group_by_property:
         ssc = impl.branch_summary_statistics(prefixes=prefixes)
     else:
