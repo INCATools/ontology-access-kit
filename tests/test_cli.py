@@ -1359,6 +1359,52 @@ class TestCommandLineInterface(unittest.TestCase):
             self.assertIn(ATOM, out)
             self.assertEqual("", err)
 
+    def test_validate_mappings_requires_input(self):
+        result = self.runner.invoke(main, ["validate-mappings", str(TEST_SSSOM_MAPPING)])
+        self.assertEqual(2, result.exit_code)
+        self.assertIn("-i/--input", result.stderr)
+        self.assertIn("before validate-mappings", result.stderr)
+        self.assertIn("TERMS", result.stderr)
+
+    def test_validate_mappings_help_input_order(self):
+        result = self.runner.invoke(main, ["validate-mappings", "--help"])
+        self.assertEqual(0, result.exit_code)
+        self.assertIn("runoak -i db/uberon.db validate-mappings", result.stdout)
+        self.assertNotIn("runoak validate-mappings -i", result.stdout)
+
+    def test_validate_mappings_unsupported_adapter(self):
+        result = self.runner.invoke(main, ["-i", "ols:", "validate-mappings"])
+        self.assertEqual(2, result.exit_code)
+        self.assertIn("OlsImplementation", result.stderr)
+        self.assertIn("does not support mapping validation", result.stderr)
+
+    def test_validate_mappings_local_empty(self):
+        # A local ontology without mappings needs no external adapters.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "empty.obo"
+            path.write_text("format-version: 1.2\n\n[Term]\nid: TEST:1\nname: term\n")
+            result = self.runner.invoke(main, ["-i", f"simpleobo:{path}", "validate-mappings"])
+        self.assertEqual(0, result.exit_code, result.output)
+
+    def test_validate_mappings_local_non_bijective(self):
+        # Use a local ontology for both sides of the mapping.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "mapping.obo"
+            path.write_text(
+                "format-version: 1.2\n\n"
+                "[Term]\nid: TEST742:1\nname: first\nxref: TEST742:2\nxref: TEST742:3\n\n"
+                "[Term]\nid: TEST742:2\nname: second\n\n"
+                "[Term]\nid: TEST742:3\nname: third\n"
+            )
+            adapter = f"simpleobo:{path}"
+            result = self.runner.invoke(
+                main, ["-i", adapter, "validate-mappings", "--adapter-mapping", f"*={adapter}"]
+            )
+        self.assertEqual(0, result.exit_code, result.output)
+        self.assertIn("TEST742:2", result.stdout)
+        self.assertIn("TEST742:3", result.stdout)
+        self.assertIn("cardinality", result.stdout)
+
     @unittest.skip("includes network dependency")
     def test_validate_mappings(self):
         for input_arg in [TEST_ONT, f"sqlite:{TEST_DB}"]:
