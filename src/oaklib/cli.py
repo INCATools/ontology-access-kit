@@ -973,7 +973,8 @@ def statistics(
 
     You can optionally combine the ontology statistics with a change
     summary relative to another ontology, using the ``--compare-with``
-    option.
+    option. The changes are counted from the ``--compare-with`` ontology
+    to the input ontology.
 
     Example:
 
