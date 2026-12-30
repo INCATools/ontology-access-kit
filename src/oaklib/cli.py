@@ -5940,15 +5940,18 @@ def validate_mappings(
     terms, autolabel, adapter_mapping, output: str, output_type: str, configuration_file: str
 ):
     """
-    Validates mappings in ontology using additional ontologies.
+    Validates mappings in an input ontology using additional ontologies.
+
+    Specify the ontology with the global -i/--input option before validate-mappings.
+    TERMS are entity selectors, not a mapping file to validate directly.
 
     To run:
 
-        runoak validate-mappings -i db/uberon.db
+        runoak -i db/uberon.db validate-mappings
 
     For sssom:
 
-        runoak validate-mappings -i db/uberon.db -o bad-mappings.sssom.tsv
+        runoak -i db/uberon.db validate-mappings -o bad-mappings.sssom.tsv
 
     By default this will attempt to download and connect to
     sqlite versions of different ontologies, when attempting to resolve a foreign
@@ -5956,7 +5959,7 @@ def validate_mappings(
 
     You can customize this mapping:
 
-        runoak validate-mappings -i db/uberon.db --adapter-mapping uberon=db/uberon.db \
+        runoak -i db/uberon.db validate-mappings --adapter-mapping uberon=db/uberon.db \
             --adapter-mapping zfa=db/zfa.db
 
     This will use a local sqlite file for ZFA:nnnnnnn IDs.
@@ -5964,7 +5967,7 @@ def validate_mappings(
     You can use "*" as a wildcard, in the case where you have an application ontology
     with many mapped entities merged in:
 
-        runoak validate-mappings -i db/uberon.db --adapter-mapping "*"=db/merged.db"
+        runoak -i db/uberon.db validate-mappings --adapter-mapping "*"=db/merged.db
 
     The default behavior for this command is to perform deterministic rule-based
     checks; for example, the mapped IDs should not be obsolete, and if the mapping
@@ -5976,11 +5979,19 @@ def validate_mappings(
     validate mappings (see the LLM how-to guide for more details).
     """
     impl = settings.impl
+    if impl is None:
+        raise click.UsageError(
+            "Specify an input ontology with -i/--input before validate-mappings. "
+            "TERMS are entity selectors, not a mapping file."
+        )
+    if not isinstance(impl, ValidatorInterface):
+        raise click.UsageError(
+            f"The input adapter {type(impl).__name__} does not support mapping validation. "
+            "Select a compatible adapter, for example sqlite:my-ontology.db."
+        )
     writer = _get_writer(output_type, impl, StreamingCsvWriter)
     writer.output = output
     writer.autolabel = autolabel
-    if not isinstance(impl, ValidatorInterface):
-        raise NotImplementedError(f"Cannot execute this using {impl} of type {type(impl)}")
     if terms:
         entities = query_terms_iterator(terms, impl)
     else:
